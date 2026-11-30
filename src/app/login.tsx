@@ -19,7 +19,7 @@ import { NOTICE_VERSION } from '../content/legal';
 import { validatePassword } from '../lib/password';
 import { useAuthMethods, webBasePath } from '../lib/platform';
 import { AccountKind, useAuth } from '../state/AuthContext';
-import { colors } from '../theme';
+import { colors, displayFont } from '../theme';
 
 type LoginRole = AccountKind | 'admin';
 type IdentityKind = 'email' | 'phone';
@@ -198,9 +198,9 @@ function Field({ label, prefix, rightIcon, onRightPress, ...props }: React.Compo
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.cream }, flex: { flex: 1 }, page: { flexGrow: 1, padding: 22, alignItems: 'center', justifyContent: 'center', gap: 18 },
   back: { alignSelf: 'center', width: '100%', maxWidth: 620, flexDirection: 'row', alignItems: 'center', gap: 7 }, backText: { color: colors.ink, fontWeight: '800' },
-  card: { width: '100%', maxWidth: 620, padding: 30, gap: 20, borderRadius: 30 }, brand: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  card: { width: '100%', maxWidth: 620, padding: 24, gap: 20, borderRadius: 26, borderTopWidth: 3, borderTopColor: colors.saffron }, brand: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   modeRow: { flexDirection: 'row', borderRadius: 14, backgroundColor: colors.muted, padding: 4 }, identityRow: { flexDirection: 'row', gap: 8 }, modeButton: { flex: 1, minHeight: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 }, modeButtonActive: { backgroundColor: '#FFF', borderWidth: 1, borderColor: colors.line }, modeText: { color: colors.inkSoft, fontWeight: '800', fontSize: 13 }, modeTextActive: { color: colors.tealDark }, disabled: { opacity: 0.45 },
-  copy: { gap: 8 }, title: { color: colors.ink, fontSize: 32, lineHeight: 38, fontWeight: '900', letterSpacing: -1 }, subtitle: { color: colors.inkSoft, fontSize: 15, lineHeight: 23 },
+  copy: { gap: 8 }, title: { color: colors.ink, fontFamily: displayFont, fontSize: 36, lineHeight: 43, fontWeight: '700', letterSpacing: -1 }, subtitle: { color: colors.inkSoft, fontSize: 15, lineHeight: 23 },
   switchRow: { flexDirection: 'row', gap: 9 }, choice: { flex: 1, minHeight: 68, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 7 }, choiceActive: { borderColor: colors.teal, backgroundColor: colors.tealPale }, choiceText: { color: colors.inkSoft, fontSize: 12, fontWeight: '800', textAlign: 'center' }, choiceTextActive: { color: colors.tealDark },
   field: { gap: 7 }, label: { color: colors.ink, fontSize: 13, fontWeight: '800' }, inputWrap: { minHeight: 54, borderWidth: 1, borderColor: '#D8DBE7', borderRadius: 15, backgroundColor: '#FFF', paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center' }, prefix: { color: colors.ink, fontWeight: '800', marginRight: 8 }, input: { flex: 1, minHeight: 52, color: colors.ink, fontSize: 16, outlineStyle: 'none' } as never,
   consent: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 }, consentText: { flex: 1, color: colors.inkSoft, fontSize: 12, lineHeight: 18 }, forgot: { color: colors.teal, textAlign: 'center', fontSize: 13, fontWeight: '800' }, message: { flexDirection: 'row', gap: 8, backgroundColor: colors.tealPale, padding: 12, borderRadius: 13 }, messageText: { flex: 1, color: colors.tealDark, fontSize: 12, lineHeight: 18, fontWeight: '700' }, help: { color: colors.inkSoft, textAlign: 'center', fontSize: 11, lineHeight: 16 },

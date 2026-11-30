@@ -1,13 +1,22 @@
+import { Platform } from 'react-native';
+
 export const colors = {
-  ink: '#11152A', inkSoft: '#667085', cream: '#F6F7FB', surface: '#FFFFFF',
-  teal: '#5B5CE2', tealDark: '#4546C7', tealPale: '#EEEDFF', saffron: '#F6B84A',
-  saffronPale: '#FFF5DF', coral: '#F36F83', line: '#E7E9F2', muted: '#F0F2F7',
-  success: '#18A875', danger: '#D94B64', navy: '#12172F', cyan: '#29C4D8',
+  ink: '#191E2B', inkSoft: '#535B6B', cream: '#F8F8FA', surface: '#FFFFFF',
+  teal: '#24584C', tealDark: '#19463B', tealPale: '#E7F2ED', saffron: '#D8B475',
+  saffronPale: '#F8EDD8', coral: '#B74C61', line: '#E1E5EB', muted: '#F0F2F5',
+  success: '#247257', danger: '#AF3852', navy: '#151D2A', cyan: '#6CAEA3',
+};
+
+export const displayFont = Platform.select({ web: 'Georgia, serif', android: 'serif', ios: 'Georgia', default: 'serif' });
+export const gradients = {
+  brand: ['#397465', '#204B41'] as const,
+  dark: ['#151D2A', '#223345', '#25463E'] as const,
+  brass: ['#AA7E42', '#E9C78C'] as const,
 };
 
 export const radius = { sm: 12, md: 18, lg: 26, pill: 999 };
 
 export const shadow = {
-  shadowColor: '#29305E', shadowOffset: { width: 0, height: 12 },
-  shadowOpacity: 0.07, shadowRadius: 28, elevation: 3,
+  shadowColor: '#182839', shadowOffset: { width: 0, height: 6 },
+  shadowOpacity: 0.06, shadowRadius: 12, elevation: 2,
 };
