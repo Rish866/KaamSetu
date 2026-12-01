@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { Card, Logo, Pill, PrimaryButton } from '../components/ui';
+import { authErrorMessage } from '../lib/auth-errors';
 import { supabase } from '../lib/supabase';
 import { NOTICE_VERSION } from '../content/legal';
 import { validatePassword } from '../lib/password';
@@ -28,19 +29,6 @@ type Mode = 'sign-in' | 'sign-up';
 function indianPhone(value: string) {
   const digits = value.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').slice(-10);
   return digits.length === 10 ? `+91${digits}` : null;
-}
-
-// Messages never confirm whether an email or phone number is registered.
-function authMessage(message: string) {
-  const normalized = message.toLowerCase();
-  if (normalized.includes('invalid login credentials')) return 'The email/mobile number or password is incorrect.';
-  if (normalized.includes('already') || normalized.includes('exists') || normalized.includes('duplicate')) return 'We could not create an account with these details. If you already have an account, sign in or reset your password.';
-  if (normalized.includes('rate limit') || normalized.includes('too many')) return 'Too many attempts. Please wait a few minutes and try again.';
-  if (normalized.includes('password')) return 'Choose a stronger password: at least 10 characters with upper case, lower case and a number.';
-  if (normalized.includes('not confirmed')) return 'Please confirm your email address using the link we sent, then sign in.';
-  if (normalized.includes('captcha')) return 'Please complete the security check and try again.';
-  if (normalized.includes('fetch') || normalized.includes('network')) return 'You appear to be offline. Check your connection and try again.';
-  return 'Something went wrong. Please try again.';
 }
 
 export default function LoginScreen() {
@@ -121,7 +109,7 @@ export default function LoginScreen() {
       const { error } = await supabase.auth.signInWithPassword(authCredentials);
       if (error) {
         setBusy(false);
-        return setMessage(authMessage(error.message));
+        return setMessage(authErrorMessage(error, 'sign-in'));
       }
       await continueToPortal();
       setBusy(false);
@@ -134,7 +122,7 @@ export default function LoginScreen() {
     });
     if (error) {
       setBusy(false);
-      return setMessage(authMessage(error.message));
+      return setMessage(authErrorMessage(error, 'sign-up'));
     }
     // Supabase returns a user with no identities when the address is already registered. Show the same
     // neutral message as a fresh sign-up so the screen never reveals which addresses have accounts.
@@ -157,7 +145,7 @@ export default function LoginScreen() {
     const redirectTo = webOrigin ? `${webOrigin}${webBasePath}/reset-password` : Linking.createURL('/reset-password');
     const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo });
     setBusy(false);
-    setMessage(error ? authMessage(error.message) : 'If this email is registered, a secure password-reset link has been sent.');
+    setMessage(error ? authErrorMessage(error, 'reset-request') : 'If this email is registered, a secure password-reset link has been sent.');
   }
 
   return <SafeAreaView style={styles.safe}><KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Card, Logo, PrimaryButton } from '../components/ui';
+import { authErrorMessage } from '../lib/auth-errors';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme';
 
@@ -20,7 +21,7 @@ export default function ResetPasswordScreen() {
     setMessage(null);
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
-    if (error) return setMessage('This reset link is invalid or expired. Request a new link from the sign-in page.');
+    if (error) return setMessage(authErrorMessage(error, 'reset-update'));
     setMessage('Your password has been updated. You can now sign in.');
     await supabase.auth.signOut();
   }
