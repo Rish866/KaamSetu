@@ -24,6 +24,18 @@ begin
   if (select count(*) from storage.buckets where id in ('resumes', 'profile-photos', 'company-evidence')) < 3 then
     problems := array_append(problems, 'private buckets missing');
   end if;
+  -- Upload limits (migration 202612010001), only once that migration is recorded.
+  if to_regclass('supabase_migrations.schema_migrations') is null or exists (select 1 from supabase_migrations.schema_migrations where version = '202612010001') then
+    if not exists (select 1 from storage.buckets where id = 'resumes' and file_size_limit = 5242880
+                   and allowed_mime_types @> array['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+                   and cardinality(allowed_mime_types) = 2) then
+      problems := array_append(problems, 'resumes bucket limits (PDF/DOCX, 5 MB) not set');
+    end if;
+    if not exists (select 1 from storage.buckets where id = 'profile-photos' and file_size_limit = 2097152
+                   and allowed_mime_types @> array['image/png', 'image/jpeg', 'image/webp'] and cardinality(allowed_mime_types) = 3) then
+      problems := array_append(problems, 'profile-photos bucket limits (PNG/JPEG/WEBP, 2 MB) not set');
+    end if;
+  end if;
   for r in select f from unnest(array['public.outbox_claim(integer)', 'public.resume_work_claim(integer)', 'public.privacy_deletions_pending()',
              'public.run_retention_jobs()']) f where to_regprocedure(f) is not null and has_function_privilege('authenticated', to_regprocedure(f), 'execute') loop
     problems := array_append(problems, 'authenticated can execute worker function ' || r.f);
