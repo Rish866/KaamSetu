@@ -8,12 +8,25 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: status | backup | dry-run | drift | apply | checks | functions | auth-probe | email-setup | email-test | resume-go-live | restore-drill
+        description: status | backup | dry-run | drift | apply | checks | functions | auth-probe | email-setup | email-test | resume-go-live | restore-drill | auth-config
         type: choice
-        options: [status, backup, dry-run, drift, apply, checks, functions, auth-probe, email-setup, email-test, resume-go-live, restore-drill]
+        options: [status, backup, dry-run, drift, apply, checks, functions, auth-probe, email-setup, email-test, resume-go-live, restore-drill, auth-config]
         default: status
       confirm:
-        description: 'Required for apply: type APPLY zrexqtzhdkkupyxmfqxd'
+        description: 'Required for apply: type APPLY zrexqtzhdkkupyxmfqxd. For auth-config apply/restore: AUTH zrexqtzhdkkupyxmfqxd'
+        required: false
+        default: ''
+      auth_mode:
+        description: 'auth-config only: show | plan | apply | restore (scripts/auth-config.mjs)'
+        type: choice
+        options: [show, plan, apply, restore]
+        default: show
+      auth_email_confirmation:
+        description: 'auth-config apply only: also require email confirmation for new email sign-ups (see docs/SECURITY.md)'
+        type: boolean
+        default: false
+      auth_restore_json:
+        description: 'auth-config restore only: contents of the auth-config-before artifact'
         required: false
         default: ''
 
@@ -43,6 +56,7 @@ jobs:
           R: ${{ secrets.RESEND_API_KEY }}
           ACTION: ${{ inputs.action }}
           CONFIRM: ${{ inputs.confirm }}
+          AUTH_MODE: ${{ inputs.auth_mode }}
         run: |
           missing=""
           [ -z "$T" ] && missing="$missing SUPABASE_ACCESS_TOKEN"
@@ -51,6 +65,7 @@ jobs:
           if { [ "$ACTION" = "email-setup" ] || [ "$ACTION" = "email-test" ]; } && [ -z "$R" ]; then missing="$missing RESEND_API_KEY"; fi
           if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing"; exit 1; fi
           if [ "$ACTION" = "apply" ] && [ "$CONFIRM" != "APPLY $PROJECT_REF" ]; then echo "::error::apply requires confirm = 'APPLY $PROJECT_REF'"; exit 1; fi
+          if [ "$ACTION" = "auth-config" ] && { [ "$AUTH_MODE" = apply ] || [ "$AUTH_MODE" = restore ]; } && [ "$CONFIRM" != "AUTH $PROJECT_REF" ]; then echo "::error::auth-config $AUTH_MODE requires confirm = 'AUTH $PROJECT_REF'"; exit 1; fi
           echo "Ref: $GITHUB_REF @ $GITHUB_SHA, action: $ACTION"
 
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
@@ -296,6 +311,24 @@ jobs:
         run: |
           docker pull -q clamav/clamav:stable && docker run --rm --entrypoint clamscan clamav/clamav:stable --version
           npm ci --ignore-scripts && node scripts/resume-go-live.mjs
+
+      - name: Auth settings (Management API; prints non-secret settings only)
+        if: inputs.action == 'auth-config'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          AUTH_MODE: ${{ inputs.auth_mode }}
+          AUTH_ENABLE_EMAIL_CONFIRMATION: ${{ inputs.auth_email_confirmation && 'yes' || 'no' }}
+          AUTH_RESTORE_JSON: ${{ inputs.auth_restore_json }}
+        run: node scripts/auth-config.mjs
+
+      - name: Keep the previous Auth settings for rollback (non-secret values only)
+        if: inputs.action == 'auth-config' && inputs.auth_mode == 'apply' && always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: auth-config-before-${{ github.run_id }}
+          path: auth-config-before.json
+          if-no-files-found: ignore
+          retention-days: 90
 
       - name: Download the latest production backup
         if: inputs.action == 'restore-drill'
