@@ -3,7 +3,9 @@ import React, { useState } from 'react';
 import { Linking, Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { AppShell } from './AppShell';
 import { Banner, ConfirmDialog, Field, Row, SectionHead, StateView, unwrap, useLoad } from './kit';
+import { Turnstile } from './Turnstile';
 import { Card, PrimaryButton } from './ui';
+import { captchaRequired } from '../lib/captcha';
 import { NOTICE_VERSION, PRIVACY_EMAIL } from '../content/legal';
 import { friendlyError } from '../lib/format';
 import { validatePassword } from '../lib/password';
@@ -33,6 +35,7 @@ export function SettingsView({ role }: { role: 'Candidate' | 'Employer' }) {
   const [logOpen, setLogOpen] = useState(false);
   const requests = useLoad(async () => (unwrap(await supabase.from('privacy_requests').select('id,kind,status,created_at').order('created_at', { ascending: false }).limit(10)) ?? []) as { id: string; kind: string; status: string; created_at: string }[], []);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null); const [captchaRound, setCaptchaRound] = useState(0);
   const [current, setCurrent] = useState(''); const [pw, setPw] = useState(''); const [pw2, setPw2] = useState(''); const [email, setEmail] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false); const [confirmAll, setConfirmAll] = useState(false);
   const ok = (text: string) => setMsg({ tone: 'success', text }); const bad = (e: { message?: string; code?: string }) => setMsg({ tone: 'error', text: friendlyError(e) });
@@ -47,7 +50,9 @@ export function SettingsView({ role }: { role: 'Candidate' | 'Employer' }) {
     if (pw !== pw2) return setMsg({ tone: 'error', text: 'The two passwords do not match.' });
     // Re-authenticate with the current password first, so a borrowed unlocked device cannot change it.
     const user = session?.user; if (!user || !current) return setMsg({ tone: 'error', text: 'Enter your current password.' });
-    const check = user.email ? await supabase.auth.signInWithPassword({ email: user.email, password: current }) : await supabase.auth.signInWithPassword({ phone: user.phone ?? '', password: current });
+    if (captchaRequired && !captchaToken) return setMsg({ tone: 'error', text: 'Please complete the security check and try again.' });
+    const options = { captchaToken: captchaToken ?? undefined }; setCaptchaToken(null); setCaptchaRound((n) => n + 1);
+    const check = user.email ? await supabase.auth.signInWithPassword({ email: user.email, password: current, options }) : await supabase.auth.signInWithPassword({ phone: user.phone ?? '', password: current, options });
     if (check.error) return setMsg({ tone: 'error', text: 'Your current password is incorrect.' });
     const { error } = await supabase.auth.updateUser({ password: pw }); if (error) return bad(error); setCurrent(''); setPw(''); setPw2(''); ok('Password changed. A security notice was added to your notifications.');
   }
@@ -100,6 +105,7 @@ export function SettingsView({ role }: { role: 'Candidate' | 'Employer' }) {
       <Text style={styles.muted}>Signed in as {session?.user.email ?? session?.user.phone ?? access?.display_name}.</Text>
       <Field label="Current password" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
       <Row><Field label="New password" value={pw} onChangeText={setPw} secureTextEntry autoComplete="new-password" hint="At least 10 characters with upper case, lower case and a number." /><Field label="Repeat new password" value={pw2} onChangeText={setPw2} secureTextEntry autoComplete="new-password" /></Row>
+      <Turnstile action="reauth" onToken={setCaptchaToken} resetSignal={captchaRound} />
       <PrimaryButton label="Change password" icon="key-outline" onPress={changePassword} />
       <Field label="Change email address" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" hint="We email a confirmation link to both addresses." /><PrimaryButton label="Send confirmation link" variant="secondary" onPress={changeEmail} />
       <Banner tone="warn">Accounts that use only a mobile number cannot recover a forgotten password until SMS delivery is switched on. Add an email address to your account so you can always reset your password.</Banner>

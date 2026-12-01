@@ -3,7 +3,7 @@
 // malware scanner is deployed. Everything else goes through the real UI or the real Storage HTTP API with real user JWTs.
 import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
-import { btn, configured, env, expectPortal, qaEmail, run, sessionOf, signUp, uploadResume } from './helpers';
+import { btn, configured, env, expectPortal, qaEmail, register, run, sessionOf, uploadResume } from './helpers';
 
 test.skip(!configured || !env.dbUrl || !env.supabaseUrl, 'local stack only (needs LIVE_DB_URL; never production)');
 test.describe.configure({ mode: 'serial' });
@@ -29,9 +29,9 @@ let owner: Page, other: Page, employer: Page, ownerToken = '', otherToken = '', 
 
 test.beforeAll(async ({ browser }) => {
   owner = await (await browser.newContext()).newPage(); other = await (await browser.newContext()).newPage(); employer = await (await browser.newContext()).newPage();
-  await signUp(owner, 'candidate', { name: `QA Storage ${run}`, email: qaEmail('st-owner') }); await expectPortal(owner, 'candidate');
-  await signUp(other, 'candidate', { name: `QA Other ${run}`, email: qaEmail('st-other') }); await expectPortal(other, 'candidate');
-  await signUp(employer, 'employer', { name: `QA Storage Employer ${run}`, email: qaEmail('st-emp') }); await expectPortal(employer, 'employer');
+  await register(owner, 'candidate', { name: `QA Storage ${run}`, email: qaEmail('st-owner') }); await expectPortal(owner, 'candidate');
+  await register(other, 'candidate', { name: `QA Other ${run}`, email: qaEmail('st-other') }); await expectPortal(other, 'candidate');
+  await register(employer, 'employer', { name: `QA Storage Employer ${run}`, email: qaEmail('st-emp') }); await expectPortal(employer, 'employer');
   const [s1, s2, s3] = await Promise.all([sessionOf(owner), sessionOf(other), sessionOf(employer)]);
   ownerToken = s1.access_token; otherToken = s2.access_token; employerToken = s3.access_token; ownerId = s1.user.id; employerId = s3.user.id;
 });

@@ -13,7 +13,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Turnstile } from '../components/Turnstile';
 import { Card, Logo, Pill, PrimaryButton } from '../components/ui';
+import { captchaRequired } from '../lib/captcha';
 import { authErrorMessage } from '../lib/auth-errors';
 import { supabase } from '../lib/supabase';
 import { NOTICE_VERSION } from '../content/legal';
@@ -49,6 +51,11 @@ export default function LoginScreen() {
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // Turnstile token (web, when configured). Single use: a new one is requested after every Auth call.
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaRound, setCaptchaRound] = useState(0);
+  const captchaPending = captchaRequired && !captchaToken;
+  const usedCaptcha = () => { setCaptchaToken(null); setCaptchaRound((n) => n + 1); };
   const normalizedPhone = useMemo(() => indianPhone(identifier), [identifier]);
   const normalizedEmail = identifier.trim().toLowerCase();
 
@@ -103,10 +110,13 @@ export default function LoginScreen() {
       if (!accepted) return setMessage('Please confirm that you are 18+ and accept the Privacy Notice and Terms.');
     }
 
+    if (captchaPending) return setMessage('Please complete the security check and try again.');
     setBusy(true);
     setMessage(null);
+    const captcha = captchaToken ?? undefined;
+    usedCaptcha();
     if (mode === 'sign-in') {
-      const { error } = await supabase.auth.signInWithPassword(authCredentials);
+      const { error } = await supabase.auth.signInWithPassword({ ...authCredentials, options: { captchaToken: captcha } });
       if (error) {
         setBusy(false);
         return setMessage(authErrorMessage(error, 'sign-in'));
@@ -118,7 +128,7 @@ export default function LoginScreen() {
 
     const { data, error } = await supabase.auth.signUp({
       ...authCredentials,
-      options: { data: { display_name: name.trim(), account_kind: loginRole, accepted_notice_version: NOTICE_VERSION } },
+      options: { captchaToken: captcha, data: { display_name: name.trim(), account_kind: loginRole, accepted_notice_version: NOTICE_VERSION } },
     });
     if (error) {
       setBusy(false);
@@ -139,11 +149,14 @@ export default function LoginScreen() {
 
   async function requestPasswordReset() {
     if (identityKind !== 'email' || !/^\S+@\S+\.\S+$/.test(normalizedEmail)) return setMessage('Enter your registered email address first.');
+    if (captchaPending) return setMessage('Please complete the security check and try again.');
+    const captcha = captchaToken ?? undefined;
+    usedCaptcha();
     setBusy(true);
     setMessage(null);
     const webOrigin = Platform.OS === 'web' && typeof globalThis.location?.origin === 'string' ? globalThis.location.origin : null;
     const redirectTo = webOrigin ? `${webOrigin}${webBasePath}/reset-password` : Linking.createURL('/reset-password');
-    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo });
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo, captchaToken: captcha });
     setBusy(false);
     setMessage(error ? authErrorMessage(error, 'reset-request') : 'If this email is registered, a secure password-reset link has been sent.');
   }
@@ -162,7 +175,8 @@ export default function LoginScreen() {
         <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 10 characters" secureTextEntry={!showPassword} autoCapitalize="none" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'} onRightPress={() => setShowPassword((value) => !value)} />
         {mode === 'sign-up' && <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter the same password again" secureTextEntry={!showPassword} autoCapitalize="none" autoComplete="new-password" />}
         {mode === 'sign-up' && <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: accepted }} accessibilityLabel="I am 18 or older and agree to the Privacy Notice and Terms" onPress={() => setAccepted((value) => !value)} style={styles.consent}><Ionicons name={accepted ? 'checkbox' : 'square-outline'} size={22} color={accepted ? colors.teal : colors.inkSoft} /><Text style={styles.consentText}>I am 18 or older and agree to the Privacy Notice and Terms. KaamSetu will use my chosen identifier for account security and essential updates.</Text></Pressable>}
-        <PrimaryButton label={busy ? 'Please wait…' : mode === 'sign-in' ? 'Sign in securely' : 'Create my account'} onPress={submit} disabled={busy} icon={mode === 'sign-in' ? 'log-in-outline' : 'person-add-outline'} />
+        <Turnstile action={mode === 'sign-in' ? 'login' : 'signup'} onToken={setCaptchaToken} resetSignal={captchaRound} />
+        <PrimaryButton label={busy ? 'Please wait…' : mode === 'sign-in' ? 'Sign in securely' : 'Create my account'} onPress={submit} disabled={busy || captchaPending} icon={mode === 'sign-in' ? 'log-in-outline' : 'person-add-outline'} />
         {mode === 'sign-in' && identityKind === 'email' && <Pressable accessibilityRole="button" onPress={requestPasswordReset} disabled={busy}><Text style={styles.forgot}>Forgot password?</Text></Pressable>}
         {message && <View accessibilityRole="alert" style={styles.message}><Ionicons name="information-circle" size={19} color={colors.teal} /><Text style={styles.messageText}>{message}</Text></View>}
         <Text style={styles.help}>{loginRole === 'admin' ? 'Administrator access is granted only by the platform owner.' : 'Your email address or mobile number can be registered only once.'}</Text>

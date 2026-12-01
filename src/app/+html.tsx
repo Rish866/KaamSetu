@@ -6,16 +6,19 @@ import type { PropsWithChildren } from 'react';
 const supabaseOrigin = (() => {
   try { return new URL(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').origin; } catch { return 'https://*.supabase.co'; }
 })();
+const turnstile = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY ? ' https://challenges.cloudflare.com' : '';
 const wsOrigin = supabaseOrigin.replace(/^http/, 'ws');
 const csp = [
   "default-src 'self'",
   // No 'unsafe-inline': scripts/csp-hash.mjs adds the sha256 of each inline script (Expo's hydration flag) after export.
-  "script-src 'self'",
+  `script-src 'self'${turnstile}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${supabaseOrigin}`,
   "font-src 'self' data:",
   // blob: is required: picked files are read with fetch(blob:...) before upload (caught by the local-stack UI test).
   `connect-src 'self' blob: ${supabaseOrigin} ${wsOrigin}`,
+  // Turnstile renders in an iframe from challenges.cloudflare.com (only when a site key is configured).
+  ...(turnstile ? [`frame-src${turnstile}`] : []),
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

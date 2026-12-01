@@ -4,6 +4,9 @@
 // wrong-password handling, then deletes both accounts with the Admin API and verifies they are gone.
 // Phone numbers use the +91 10xx range, which is not allocated to Indian mobiles, and phone auto-confirm is on in
 // production, so no SMS is sent to anyone. Prints only booleans, status codes and error codes.
+// Email confirmation: when the project requires it, the email sign-up returns no session; the probe then confirms the
+// QA account with the Admin API (by id) before testing sign-in. CAPTCHA: pass CAPTCHA_TOKEN when the project has it on
+// (only a test secret accepts a non-interactive token, so against production with CAPTCHA on this probe cannot run).
 import pg from 'pg';
 const url = process.env.SUPABASE_URL;
 const anon = process.env.ANON_KEY;
@@ -24,8 +27,9 @@ const pw = `Probe-${run}-${Math.random().toString(36).slice(2, 10)}A9`;
 const email = `qa+probe-${run}@getkaamsetu.in`;
 const phone = `+911000${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`;
 const meta = { display_name: `QA probe ${run}`, account_kind: 'candidate', accepted_notice_version: '2026-11-19' };
+const captcha = process.env.CAPTCHA_TOKEN ? { gotrue_meta_security: { captcha_token: process.env.CAPTCHA_TOKEN } } : {};
 const auth = async (path, body, key = anon) => {
-  const r = await fetch(`${url}/auth/v1/${path}`, { method: 'POST', headers: { apikey: anon, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(`${url}/auth/v1/${path}`, { method: 'POST', headers: { apikey: anon, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, ...captcha }) });
   const j = await r.json().catch(() => ({}));
   return { status: r.status, code: j.error_code ?? j.code ?? null, session: Boolean(j.access_token ?? j.session?.access_token), userId: j.user?.id ?? j.id ?? null };
 };
@@ -33,7 +37,11 @@ const report = { started_at: new Date().toISOString(), checks: {} };
 const created = [];
 try {
   const e1 = await auth('signup', { email, password: pw, data: meta }); if (e1.userId) created.push(e1.userId);
-  report.checks.email_signup = { status: e1.status, session: e1.session };
+  report.checks.email_signup = { status: e1.status, session: e1.session, confirmation_required: e1.status === 200 && !e1.session };
+  if (report.checks.email_signup.confirmation_required && e1.userId) {
+    const c = await fetch(`${url}/auth/v1/admin/users/${e1.userId}`, { method: 'PUT', headers: { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ email_confirm: true }) });
+    report.checks.email_confirmed_by_admin = c.status;
+  }
   const p1 = await auth('signup', { phone, password: pw, data: meta }); if (p1.userId) created.push(p1.userId);
   report.checks.phone_signup = { status: p1.status, session: p1.session, code: p1.code };
   report.checks.phone_signin = await auth('token?grant_type=password', { phone, password: pw }).then((r) => ({ status: r.status, session: r.session }));
@@ -67,7 +75,7 @@ try {
 }
 const c = report.checks;
 report.result = {
-  email_signup_works: c.email_signup?.status === 200 && c.email_signup.session && c.email_signin?.session,
+  email_signup_works: c.email_signup?.status === 200 && (c.email_signup.session || c.email_confirmed_by_admin === 200) && c.email_signin?.session,
   phone_signup_works: c.phone_signup?.status === 200 && c.phone_signup.session && c.phone_signin?.session,
   duplicates_refused: c.duplicate_email?.status >= 400 && c.duplicate_phone?.status >= 400 && !c.duplicate_email.session && !c.duplicate_phone.session,
   wrong_password_refused: c.wrong_password?.status === 400,

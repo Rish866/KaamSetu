@@ -9,6 +9,10 @@ export const env = {
   anonKey: process.env.LIVE_SUPABASE_ANON_KEY ?? '',
   mailpit: process.env.LIVE_MAILPIT_URL ?? '',            // local stack only
   dbUrl: process.env.LIVE_DB_URL ?? '',                   // local stack only, never production
+  // Production runs only: the run's secret key (fetched at run time, masked), used solely to confirm QA sign-ups by id.
+  serviceKey: process.env.LIVE_SERVICE_KEY ?? '',
+  // API-level calls on a stack with CAPTCHA on (local: Cloudflare's always-pass dummy token).
+  captchaToken: process.env.LIVE_CAPTCHA_TOKEN ?? '',
   qaDomain: process.env.LIVE_QA_EMAIL_DOMAIN ?? 'getkaamsetu.in',
 };
 export const configured = Boolean(env.base && env.adminEmail && env.adminPassword);
@@ -51,6 +55,40 @@ export async function signUp(p: Page, role: 'candidate' | 'employer', who: { nam
   await p.getByRole('checkbox').click();
   await btn(p, 'Create my account').click();
 }
+/** Confirms a new email sign-up: from the Mailpit message on the local stack, or by user id with the Admin API on a
+ *  production run. Real users always confirm through the emailed link. */
+export async function confirmEmail(email: string, userId?: string) {
+  if (env.mailpit) {
+    for (let i = 0; i < 30; i++) {
+      const list = await (await fetch(`${env.mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`)).json() as { messages: { ID: string }[] };
+      for (const m of list.messages ?? []) {
+        const msg = await (await fetch(`${env.mailpit}/api/v1/message/${m.ID}`)).json() as { HTML: string; Text: string };
+        const link = ((msg.HTML || msg.Text).match(/https?:\/\/[^"'\s<>]+verify[^"'\s<>]+type=signup[^"'\s<>]*/) ?? [''])[0].replace(/&amp;/g, '&');
+        if (link) { const r = await fetch(link, { redirect: 'manual' }); expect(r.status, 'confirmation link accepted').toBeLessThan(400); return; }
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    throw new Error(`No confirmation email for ${email} in Mailpit`);
+  }
+  if (env.serviceKey && userId) {
+    const r = await fetch(`${env.supabaseUrl}/auth/v1/admin/users/${userId}`, { method: 'PUT',
+      headers: { apikey: env.serviceKey, Authorization: `Bearer ${env.serviceKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ email_confirm: true }) });
+    expect(r.status, 'QA sign-up confirmed through the Admin API').toBe(200); return;
+  }
+  throw new Error('Email confirmation is required, but neither Mailpit (local) nor LIVE_SERVICE_KEY (production run) is available');
+}
+
+/** Sign-up that ends signed in: confirms the email first when the server requires confirmation. */
+export async function register(p: Page, role: 'candidate' | 'employer', who: { name: string; email?: string; phone?: string }, pw = password) {
+  const signup = p.waitForResponse((r) => r.url().includes('/auth/v1/signup') && r.request().method() === 'POST', { timeout: 60_000 });
+  await signUp(p, role, who, pw);
+  const res = await signup; const body = await res.json().catch(() => ({})) as { id?: string; user?: { id?: string }; access_token?: string };
+  if (body.access_token || !who.email) return; // signed in straight away (confirmation off, or phone sign-up)
+  await expect(p.getByRole('alert')).toContainText('Check your inbox', { timeout: 20_000 });
+  await confirmEmail(who.email, body.user?.id ?? body.id);
+  await signIn(p, role, { email: who.email }, pw);
+}
+
 export async function signIn(p: Page, role: 'candidate' | 'employer' | 'admin', id: { email?: string; phone?: string }, pw = password) {
   await p.goto(`${env.base}/login?role=${role}`);
   if (id.phone) { await btn(p, 'Mobile number').click(); await p.getByRole('textbox', { name: 'Indian mobile number' }).fill(id.phone); }

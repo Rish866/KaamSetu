@@ -16,6 +16,8 @@ const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const admin = skip ? null : createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
 const run = Date.now().toString(36);
 const PW = `Wk-${run}-Strong9`;
+// The local stack has email confirmation and CAPTCHA on (Cloudflare's always-pass test secret); see scripts/local-stack-e2e.sh.
+const captchaToken = process.env.LIVE_CAPTCHA_TOKEN || undefined;
 const EICAR = ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$', 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'].join(''); // built at runtime; standard harmless AV test string
 
 function worker(taskName, extraEnv = {}) {
@@ -27,8 +29,10 @@ function worker(taskName, extraEnv = {}) {
 async function user(tag) {
   const c = createClient(URL_, ANON, { auth: { persistSession: false } });
   const email = `wk+${run}-${tag}@example.com`;
-  const { data, error } = await c.auth.signUp({ email, password: PW, options: { data: { display_name: `Worker ${tag}`, account_kind: 'candidate', accepted_notice_version: '2026-11-20' } } });
+  // Created confirmed through the Admin API (confirmation is tested in e2e/live), then signed in like the app does.
+  const { data, error } = await admin.auth.admin.createUser({ email, password: PW, email_confirm: true, user_metadata: { display_name: `Worker ${tag}`, account_kind: 'candidate', accepted_notice_version: '2026-11-20' } });
   if (error) throw error;
+  const s = await c.auth.signInWithPassword({ email, password: PW, options: { captchaToken } }); if (s.error) throw s.error;
   return { c, id: data.user.id, email };
 }
 function pdf(text) {
@@ -103,9 +107,9 @@ test('privacy worker soft-deletes the Auth user (sign-in blocked, email reusable
   const done = await adminUser.c.rpc('admin_process_deletion', { p_request: req.id, p_reason: 'worker test clean-up' }); assert.ifError(done.error);
   const r = worker('privacy'); assert.equal(r.status, 0, r.stderr);
   assert.ok(r.summary.accounts_cleaned >= 1 && r.summary.files_purged >= 1, JSON.stringify(r.summary));
-  const signIn = await createClient(URL_, ANON, { auth: { persistSession: false } }).auth.signInWithPassword({ email: u.email, password: PW });
+  const signIn = await createClient(URL_, ANON, { auth: { persistSession: false } }).auth.signInWithPassword({ email: u.email, password: PW, options: { captchaToken } });
   assert.ok(signIn.error, 'deleted account cannot sign in');
-  const again = await createClient(URL_, ANON, { auth: { persistSession: false } }).auth.signUp({ email: u.email, password: PW });
+  const again = await createClient(URL_, ANON, { auth: { persistSession: false } }).auth.signUp({ email: u.email, password: PW, options: { captchaToken } });
   assert.ifError(again.error); assert.ok(again.data.user && again.data.user.id !== u.id, 'email can be registered again');
   const list = await admin.storage.from('resumes').list(u.id); assert.deepEqual(list.data, []);
   const [st] = await q(`select result->>'auth_scrub' a, result->>'storage_purge' s from public.privacy_requests where id=$1`, [req.id]);
