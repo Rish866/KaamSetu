@@ -9,7 +9,8 @@ test.skip(!local, 'The demo walkthrough runs only against a local site (LIVE_BAS
 test.describe.configure({ mode: 'serial' });
 const dir = 'test-results/demo'; mkdirSync(dir, { recursive: true });
 let n = 0;
-const shot = async (p: Page, name: string) => { await p.waitForLoadState('networkidle'); await p.screenshot({ path: `${dir}/${String(++n).padStart(2, '0')}-${name}.png`, fullPage: true }); };
+// Pages with the Turnstile widget never reach 'networkidle' (the widget keeps polling), so that wait is best-effort.
+const shot = async (p: Page, name: string) => { await p.waitForLoadState('load'); await p.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined); await p.screenshot({ path: `${dir}/${String(++n).padStart(2, '0')}-${name}.png`, fullPage: true }); };
 
 test('candidate: verified job with commitment, zero-fee notice and the full hiring timeline', async ({ page }) => {
   await signIn(page, 'candidate', { email: 'demo-asha@example.com' }, pw);
