@@ -187,7 +187,7 @@ jobs:
           node-version: 22
       - name: Public API verification (anonymous, read-only)
         if: inputs.action == 'apply' || inputs.action == 'checks'
-        run: node scripts/verify-production.mjs --expect-schema 202611270004 || echo "::warning::Public verification reported failures (expected until the v1.4.0 website is deployed)."
+        run: node scripts/verify-production.mjs --expect-schema 202612010002 || echo "::warning::Public verification reported failures (expected until the v1.4.0 website is deployed)."
 
       - name: Deploy the public unsubscribe Edge Function
         if: inputs.action == 'functions'

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Read-only production verification. Uses only public information (the publishable key shipped in the website bundle).
 // Never signs in, never writes. Prints a JSON report; exits non-zero if any REQUIRED check fails.
-//   node scripts/verify-production.mjs [--expect-schema 202611270004] [--site https://www.getkaamsetu.in]
+//   node scripts/verify-production.mjs [--expect-schema 202612010002 (minimum)] [--site https://www.getkaamsetu.in]
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true]] : acc), []));
 const sites = (args.site ? [args.site] : ['https://www.getkaamsetu.in', 'https://getkaamsetu.in']);
 const expectSchema = args['expect-schema'] ?? null;
@@ -42,7 +42,8 @@ if (url && key) {
   const get = async (path) => { const r = await fetch(`${url}/rest/v1/${path}`, { headers: h }); return { status: r.status, body: await r.json().catch(() => null) }; };
   const sv = await rpc('schema_version');
   const schema = sv.status === 200 ? sv.body : null;
-  check('database schema version', expectSchema ? schema === expectSchema : true, { schema: schema ?? `missing (${sv.body?.code ?? sv.status})`, expected: expectSchema });
+  // At least the expected version (versions are timestamps): a newer database is compatible, as the app itself accepts it.
+  check('database schema version', expectSchema ? typeof schema === 'string' && schema >= expectSchema : true, { schema: schema ?? `missing (${sv.body?.code ?? sv.status})`, expected_at_least: expectSchema });
   // Anonymous callers must be refused by protected RPCs. On an old schema these report "missing", which is also not exposed.
   for (const fn of ['apply_to_job', 'job_feed', 'admin_dashboard', 'outbox_claim', 'resume_work_claim', 'current_user_access']) {
     const r = await rpc(fn, fn === 'apply_to_job' ? { p_job: '00000000-0000-0000-0000-000000000000' } : {});
