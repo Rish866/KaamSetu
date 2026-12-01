@@ -3,7 +3,7 @@
 Single source of truth for what is written, tested, merged, deployed and blocked. Feature-level detail: docs/TRACEABILITY.md.
 Status words: Written → Locally tested → CI tested → Merged → Deployed → Production tested → Store published; Externally blocked.
 
-## Current state (2026-11-21 15:20 UTC)
+## Current state (updated 2026-12-01; older rows keep their original evidence date)
 | Item | State | Evidence |
 |---|---|---|
 | PR #3 (v1.4.0) | **Merged** by the owner as `88a54c0` (identical tree to approved head `0d3e888`); CI on main green | CI [44826372449](https://github.com/Rish866/KaamSetu/actions/runs/44826372449) |
@@ -18,10 +18,12 @@ Status words: Written → Locally tested → CI tested → Merged → Deployed �
 | Backup restore drill | **Passed** into a new empty Supabase database (first attempt found a privilege issue in the restore procedure, now fixed) | [run 44868237416](https://github.com/Rish866/KaamSetu/actions/runs/44868237416), docs/drills.md |
 | Resume uploads | **On** since 2026-11-25 after the production ClamAV go-live test passed 9/9 (switch audited) | run 45597894838 |
 | Email delivery | **Production tested** 2026-11-24: Resend on `send.getkaamsetu.in`; Supabase Auth SMTP configured; test mail and password-reset mail received. 29 queued mails to QA test addresses suppressed and 20 to anonymised addresses failed before sending, so nothing bounced | runs 45366612896, 45367289078 |
-| Security headers | Sites does not apply `_headers`: no HSTS/CSP headers (CSP `<meta>` only). Owner: enable HSTS in Cloudflare | `curl -I` 2026-11-21 |
+| Security headers | GitHub Pages does not apply `_headers`: no HSTS, X-Frame-Options or frame-ancestors; CSP is a `<meta>` tag (script-src hashed, no 'unsafe-inline', from hardening Phase 1). Needs the Cloudflare proxy (docs/CLOUDFLARE_HEADERS.md) | `curl -I` 2026-12-01 |
+| App version | 1.5.1 (Android versionCode 7). Latest published APK: v1.5.0 on GitHub Releases | app.json, releases |
 | v1.4.0 tag / GitHub release / store builds | Not created | — |
 
 ## Release log
+* 2026-12-01: hardening Phase 1 (`hardening/2026-12`): hashed CSP, link-preview metadata, Auth error codes, Turnstile (inactive until configured), email confirmation in config, upload signature checks, bucket limits (202612010001), matching pre-filter (202612010002), SHA-pinned actions, Dependabot. Production state per item: see the table above.
 * 2026-11-26: accountability & privacy pass v2 (migrations 202611270001–0004) applied after owner approval (run 45858317570, backup production-backup-20261126T162355Z); PR #30 merged and deployed; live journey 26 passed (run 45859356592). Fees stay OFF.
 * 2026-11-20: owner declined migrate-first; deploy-first plan written (docs/RELEASE_PLAN.md).
 * 2026-11-20 22:08–22:35 UTC: owner merged PR #3, deployed the website, ran `backup` and `apply`. Migrations 0001–0006 applied; post-apply checks passed in the same run.

@@ -8,7 +8,7 @@ Goal for the first 30 days: **15 Mumbai companies with a verified account and at
 |---|---|
 | `KaamSetu-Employers-Mumbai-OnePager.pdf` | Send after someone replies. Page 1 English, page 2 Hindi. Source: `one-pager.html` |
 | `MESSAGES.md` | LinkedIn, email and WhatsApp messages, follow-ups, call script, objection answers |
-| `KaamSetu-Mumbai-Lead-Tracker.xlsx` | One row per company. Status and source have drop-downs. Import into Google Sheets if you prefer |
+| `KaamSetu-Mumbai-Lead-Tracker.template.xlsx` | Blank tracker: copy it, then fill in one row per company. Status and source have drop-downs. Filled-in copies stay out of git (`.gitignore`): they hold contact details |
 
 ## Who to target first
 
