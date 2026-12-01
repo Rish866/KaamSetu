@@ -85,6 +85,25 @@ test('pages load without console errors or CSP violations', async ({ page }) => 
   await page.goto('/'); await expect(page).toHaveTitle(/KaamSetu/);
 });
 
+test('script-src has no unsafe-inline and the browser reports no CSP violations on any public page', async ({ page }) => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  for (const f of readdirSync('dist').filter((x) => x.endsWith('.html'))) {
+    const csp = readFileSync(`dist/${f}`, 'utf8').match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1] ?? '';
+    const scriptSrc = csp.split(';').find((d) => d.trim().startsWith('script-src')) ?? '';
+    expect(scriptSrc, f).not.toContain('unsafe-inline');
+    expect(scriptSrc, f).toMatch(/'sha256-[A-Za-z0-9+/=]+'/);
+  }
+  const violations: string[] = [];
+  page.on('console', (m) => { if (/Content Security Policy|Refused to (execute|load|apply|connect)/i.test(m.text())) violations.push(m.text()); });
+  await page.addInitScript(() => { document.addEventListener('securitypolicyviolation', (e) => console.error(`Content Security Policy violation: ${e.violatedDirective} ${e.blockedURI}`)); });
+  for (const p of ['/', '/login', '/privacy', '/terms', '/support', '/download']) {
+    await page.goto(p); await page.waitForLoadState('networkidle');
+    // The inline hydration script ran, i.e. its hash was accepted.
+    expect(await page.evaluate(() => (globalThis as { __EXPO_ROUTER_HYDRATE__?: boolean }).__EXPO_ROUTER_HYDRATE__), p).toBe(true);
+  }
+  expect(violations).toEqual([]);
+});
+
 test('every route is a real static file, so deep links work on any static host (no [param] routes)', async () => {
   const { readdirSync, statSync } = await import('node:fs');
   const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(`${d}/${f}`).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]));

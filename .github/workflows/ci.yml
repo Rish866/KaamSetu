@@ -172,7 +172,7 @@ jobs:
           node-version: 22
       - name: Build main (what production runs today)
         working-directory: base
-        run: npm ci && npx expo export --platform web
+        run: npm ci && npm run build:web
       - name: Same app source as the latest release tag (what the live site was built from)
         working-directory: base
         run: |

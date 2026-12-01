@@ -9,7 +9,8 @@ const supabaseOrigin = (() => {
 const wsOrigin = supabaseOrigin.replace(/^http/, 'ws');
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  // No 'unsafe-inline': scripts/csp-hash.mjs adds the sha256 of each inline script (Expo's hydration flag) after export.
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${supabaseOrigin}`,
   "font-src 'self' data:",
