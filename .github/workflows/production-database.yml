@@ -45,6 +45,9 @@ jobs:
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Uses production secrets. Owner: give the "production" environment a required reviewer (docs/OWNER_ACTIONS.md)
+    # so every run waits for approval. Until then the environment exists without rules.
+    environment: production
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 

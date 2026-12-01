@@ -30,7 +30,7 @@ GoTrue (sessions, refresh, rate limits, enumeration behaviour), the Storage HTTP
 - [ ] Upload of a `.exe` renamed `.pdf`: refused by the app (signature check); through the raw API it is accepted when declared as PDF and then rejected by the worker (`not_a_pdf`); wrong declared types and oversize files are refused by the buckets (local stack spec).
 - [ ] Session refresh works after 1 hour; inactivity timeout signs the user out.
 - [ ] 31st sign-in attempt within the rate-limit window is throttled.
-- [ ] Password `password12` is rejected server-side.
+- [x] Password `password12` is rejected server-side (2026-12-01: 422 `weak_password`, no user created).
 - [ ] Email change requires confirmation from both addresses.
 
 ## Known gaps and decisions (reviewed 2026-12-01)
@@ -39,18 +39,23 @@ GoTrue (sessions, refresh, rate limits, enumeration behaviour), the Storage HTTP
   45597894838), uploads switched on since. Until a file is scanned it stays quarantined. The ClamAV REST adapter in
   `supabase/functions/_shared/scanner.ts` is not used.
 * **Email works.** Outbound app and Auth mail via Resend on `send.getkaamsetu.in` since 2026-11-24 (runs 45366612896, 45367289078).
-* **Email confirmation:** on in `supabase/config.toml` (and the local test stack). Production setting: see docs/AUDIT.md.
+* **Email confirmation:** on in `supabase/config.toml` and the local test stack; **off in production** until the QA test
+  addresses have a mailbox (otherwise every live-journey run bounces confirmation mail on Resend). One command turns it on
+  (`auth-config` with email confirmation; docs/OWNER_ACTIONS.md).
+* **Production Auth (applied 2026-12-01, run 46618824678):** passwords at least 10 characters with lower, upper and digit
+  (was 6, no rules), reauthentication for password change, redirect list `https://www.getkaamsetu.in/reset-password` only,
+  Auth email 10/hour. Server refusal of weak passwords checked with the public API (422 `weak_password`).
 * **CAPTCHA:** Cloudflare Turnstile on sign-up, sign-in, reset request and the password re-check (web, when
   `EXPO_PUBLIC_TURNSTILE_SITE_KEY` is set); config enables it with the secret from env. **Not yet active in production**:
   it needs a Turnstile site (Cloudflare account) and the secret in Supabase. **Decision needed before enabling:** the
   Android/iPhone apps have no Turnstile widget, so production CAPTCHA would stop the apps from signing in or up; and
   the production live journey cannot pass a real Turnstile challenge non-interactively.
-* **Leaked-password protection:** Supabase paid-plan setting; not enabled (plan: OWNER TO CONFIRM).
+* **Leaked-password protection:** not enabled; Supabase refuses it on the current plan (HTTP 402, "available on Pro Plans and up").
 * **CSP:** `script-src` has no `'unsafe-inline'`; `scripts/csp-hash.mjs` adds the sha256 of Expo's one inline hydration
   script at build time (browser test asserts no violations). `style-src` still allows `'unsafe-inline'` (React Native Web
   writes styles at run time). The CSP is a `<meta>` tag, which cannot set `frame-ancestors`.
 * **HTTP security headers (HSTS, X-Frame-Options, frame-ancestors, nosniff, Referrer-Policy, Permissions-Policy):
-  not sent.** GitHub Pages ignores `public/_headers`. They need the Cloudflare proxy described in
+  not sent** (checked by `verify-production.mjs`; reported, required only with `--require-headers`). GitHub Pages ignores `public/_headers`. They need the Cloudflare proxy described in
   docs/CLOUDFLARE_HEADERS.md. Until then the site can be framed (clickjacking) and has no HSTS beyond the browser's HTTPS upgrade.
 * **Uploads:** the app checks file signatures before upload (`src/lib/file-signature.ts`) and the buckets limit declared
   types and sizes (migration 202612010001). Storage does not inspect content, so a client that bypasses the app can
@@ -58,6 +63,8 @@ GoTrue (sessions, refresh, rate limits, enumeration behaviour), the Storage HTTP
 * **Open review items (medium/low):** a job id can be probed through `report_job` existence errors (ids are random
   UUIDs); identical company identifiers across companies are not flagged; default privileges for objects created by
   `supabase_admin` are Supabase-managed. `job_feed`/`search_candidates` now filter before scoring (migration 202612010002).
+* **Repository settings:** secret scanning and push protection on. Branch protection, Dependabot alerts/security updates and
+  the approval gate on the `production` environment are owner actions (the engineer's token gets HTTP 403).
 * **Supply chain:** every GitHub Action is pinned to a commit SHA; Dependabot (npm, actions) weekly; CI fails on high
   or critical `npm audit --omit=dev` findings. 3 moderate findings remain in Expo build tooling (minimatch via
   @expo/fingerprint); npm's suggested fix is an SDK downgrade, so they are accepted until Expo ships a patch.
