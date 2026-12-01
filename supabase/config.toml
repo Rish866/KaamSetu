@@ -6,9 +6,8 @@ project_id = "kaamsetu"
 [auth]
 site_url = "https://www.getkaamsetu.in"
 additional_redirect_urls = [
-  "https://www.getkaamsetu.in/reset-password",
-  "https://getkaamsetu.in/reset-password",
-  "kaamsetu://reset-password"
+  "https://www.getkaamsetu.in/reset-password"
+  # Production allows only the www reset page (scripts/auth-config.mjs); the apex redirects to www.
 ]
 enable_signup = true
 enable_anonymous_sign_ins = false
@@ -21,7 +20,7 @@ minimum_password_length = 10
 password_requirements = "lower_upper_letters_digits"
 
 [auth.rate_limit]
-email_sent = 30
+email_sent = 10
 sms_sent = 0
 sign_in_sign_ups = 30
 token_refresh = 150

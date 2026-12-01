@@ -3,6 +3,30 @@
 One step at a time, in this order. Never paste a key or password into chat: enter it only on the website named.
 Status of each step is recorded in docs/AUDIT.md.
 
+## Hardening 2026-12: what only the owner can do (in this order)
+The engineer's GitHub token cannot change repository settings (HTTP 403), and there is no Cloudflare account yet.
+1. **GitHub → Settings → Branches → Add branch ruleset (or classic protection) for `main`:** require a pull request with
+   1 approval (dismiss stale approvals); require status checks `Lint, types, unit, database and RLS tests`,
+   `Migrations, upgrade rehearsal and DB tests on real Supabase Postgres (local stack)`, `Real UI journeys on a local
+   Supabase stack (auth, storage, marketplace)`, `Edge Functions type check (Deno)`, `Web production build, browser,
+   accessibility and responsive tests`, `Secret scan`; block force pushes and deletion. Allow administrators to bypass
+   (you are the only maintainer and GitHub does not let an author approve their own PR).
+2. **GitHub → Settings → Code security:** turn on Dependabot alerts and Dependabot security updates. Secret scanning and
+   push protection are already on.
+3. **GitHub → Settings → Environments → `production`:** add yourself as a required reviewer. From then on every
+   "Production database" and "Live journey" run waits for your approval. ("Background workers" is deliberately not gated:
+   it runs every 15 minutes.)
+4. **Cloudflare (docs/CLOUDFLARE_HEADERS.md):** create the account, add `getkaamsetu.in`, check the records, switch the
+   name servers at GoDaddy, create the header rule, the apex redirect and the Turnstile widget. Tell the engineer, who then
+   verifies with `--require-headers` and wires the site key.
+5. **Decisions:**
+   * *Email confirmation in production* (off today): before turning it on, give the QA test addresses a real mailbox (for
+     example a Zoho alias that catches `qa+…@getkaamsetu.in`), otherwise each live-journey run bounces confirmation mail on
+     Resend. Then run "Production database" → `auth-config`, mode `apply`, tick "email confirmation".
+   * *CAPTCHA in production*: needs a Turnstile widget in the Android/iPhone apps first (or accepting that the apps cannot
+     sign in), and a way for the live journey to pass (a separate test site key in a staging project).
+   * *Leaked-password protection*: needs the Supabase Pro plan (refused on the current plan, HTTP 402).
+
 ## Step 1 (done 2026-11-20: secrets added; status, backup and dry-run passed)
 Add three repository secrets: GitHub → Rish866/KaamSetu → Settings → Secrets and variables → Actions → **New repository secret**:
 * `SUPABASE_ACCESS_TOKEN`: create at supabase.com/dashboard/account/tokens (name it "KaamSetu GitHub Actions").

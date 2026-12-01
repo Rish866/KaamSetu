@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Read-only production verification. Uses only public information (the publishable key shipped in the website bundle).
 // Never signs in, never writes. Prints a JSON report; exits non-zero if any REQUIRED check fails.
-//   node scripts/verify-production.mjs [--expect-schema 202612010002 (minimum)] [--site https://www.getkaamsetu.in]
+//   node scripts/verify-production.mjs [--expect-schema 202612010002 (minimum)] [--site https://www.getkaamsetu.in] [--require-headers]
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true]] : acc), []));
 const sites = (args.site ? [args.site] : ['https://www.getkaamsetu.in', 'https://getkaamsetu.in']);
 const expectSchema = args['expect-schema'] ?? null;
@@ -33,6 +33,36 @@ const assets = [...new Set([...js.matchAll(/["']((?:\/[^"'\s]*?)?\/assets\/[^"'\
 const missing = [];
 for (const a of assets) { const r = await fetch(new URL(a, sites[0])); if (r.status !== 200) missing.push(`${r.status} ${a}`); await r.arrayBuffer().catch(() => null); }
 check('every asset referenced by the website bundle is served', assets.length > 0 && missing.length === 0, { referenced: assets.length, missing: missing.slice(0, 10) }, !args['assets-optional']);
+// HTTP security headers and TLS (docs/CLOUDFLARE_HEADERS.md). Required only with --require-headers: GitHub Pages
+// cannot send them, so until the Cloudflare proxy is live they are reported but do not fail the run.
+{
+  const required = Boolean(args['require-headers']);
+  const r = await fetch(sites[0], { redirect: 'follow' }); await r.arrayBuffer().catch(() => null);
+  const h = (n) => r.headers.get(n) ?? '';
+  const hsts = h('strict-transport-security'); const maxAge = Number((hsts.match(/max-age=(\d+)/i) ?? [])[1] ?? 0);
+  check('header: Strict-Transport-Security (max-age >= 1 year, includeSubDomains)', maxAge >= 31536000 && /includesubdomains/i.test(hsts), { value: hsts || null }, required);
+  check('header: X-Frame-Options DENY', /^deny$/i.test(h('x-frame-options').trim()), { value: h('x-frame-options') || null }, required);
+  check("header: Content-Security-Policy with frame-ancestors 'none'", /frame-ancestors\s+'none'/i.test(h('content-security-policy')), { value: h('content-security-policy') ? 'present' : null }, required);
+  check('header: X-Content-Type-Options nosniff', /^nosniff$/i.test(h('x-content-type-options').trim()), { value: h('x-content-type-options') || null }, required);
+  check('header: Referrer-Policy strict-origin-when-cross-origin', h('referrer-policy').trim() === 'strict-origin-when-cross-origin', { value: h('referrer-policy') || null }, required);
+  check('header: Permissions-Policy denies camera, microphone, geolocation, payment', ['camera=()', 'microphone=()', 'geolocation=()', 'payment=()'].every((x) => h('permissions-policy').replace(/\s/g, '').includes(x)), { value: h('permissions-policy') || null }, required);
+  const host = new URL(sites[0]).hostname;
+  if (host === 'www.getkaamsetu.in') {
+    const plain = await fetch(`http://${host}/`, { redirect: 'manual' });
+    check('http:// redirects to https://', [301, 308].includes(plain.status) && (plain.headers.get('location') ?? '').startsWith('https://'), { status: plain.status, location: plain.headers.get('location') });
+    const apex = await fetch('https://getkaamsetu.in/', { redirect: 'manual' });
+    check('apex redirects to www with 301', apex.status === 301 && /^https:\/\/www\.getkaamsetu\.in\/?/.test(apex.headers.get('location') ?? ''), { status: apex.status, location: apex.headers.get('location') });
+  }
+  const tls = await import('node:tls');
+  const info = await new Promise((resolve) => {
+    const sock = tls.connect({ host, port: 443, servername: host }, () => {
+      const c = sock.getPeerCertificate(); resolve({ protocol: sock.getProtocol(), authorized: sock.authorized, valid_to: c.valid_to, issuer: c.issuer?.O ?? null, error: sock.authorizationError ?? null }); sock.end();
+    });
+    sock.on('error', (e) => resolve({ error: e.code ?? e.message }));
+  });
+  const days = info.valid_to ? Math.floor((Date.parse(info.valid_to) - Date.now()) / 86400e3) : null;
+  check('TLS: trusted certificate, TLS 1.2 or newer, valid for at least 14 more days', info.authorized === true && ['TLSv1.2', 'TLSv1.3'].includes(info.protocol) && days !== null && days >= 14, { ...info, days_left: days });
+}
 check('page has a <title>', /<title>[^<]+<\/title>/.test(html), {}, false);
 check('page has a Content-Security-Policy meta tag', /Content-Security-Policy/.test(html), {}, false);
 
