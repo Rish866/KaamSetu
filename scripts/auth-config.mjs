@@ -13,15 +13,18 @@ if (!token || !ref) { console.error('SUPABASE_ACCESS_TOKEN and PROJECT_REF are r
 const api = `https://api.supabase.com/v1/projects/${ref}/config/auth`;
 const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
 
-// Matches supabase/config.toml and src/lib/password.ts. The kaamsetu:// deep link stays: the Android/iPhone apps use it
-// for password reset. The apex https://getkaamsetu.in redirects to www (301), so it is not needed as a redirect target.
+// Matches supabase/config.toml and src/lib/password.ts. Redirects: www only (the apex redirects to www with a 301). The
+// native kaamsetu:// link was never allowed in production, so app reset links already fall back to the website.
+// Rate limit: Auth email capped at 10/hour (was 30) so abuse cannot use up the Resend free quota (100/day) that password
+// resets depend on. Sign-in, verify and token limits are unchanged (equal to config.toml; the live journey needs them).
 export const TARGET = {
   site_url: 'https://www.getkaamsetu.in',
-  uri_allow_list: 'https://www.getkaamsetu.in/reset-password,kaamsetu://reset-password',
+  uri_allow_list: 'https://www.getkaamsetu.in/reset-password',
   mailer_secure_email_change_enabled: true,                   // confirm on both old and new address
   security_update_password_require_reauthentication: true,    // "secure password change"
   password_min_length: 10,
   password_required_characters: 'abcdefghijklmnopqrstuvwxyz:ABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789',
+  rate_limit_email_sent: 10,
 };
 // Email confirmation is opt-in (AUTH_ENABLE_EMAIL_CONFIRMATION=yes): with it on, every production live-journey run sends
 // confirmation mail to qa+…@getkaamsetu.in, which has no mailbox, so each run would hard-bounce on Resend.
