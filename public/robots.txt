@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /candidate
+Disallow: /employer
+Disallow: /post-job
+Disallow: /reset-password
+Disallow: /maintenance
+
+Sitemap: https://www.getkaamsetu.in/sitemap.xml

@@ -25,7 +25,7 @@ Evidence for the website-first behaviour:
 * Treat auto-deploy as unknown. If Sites does deploy on merge, step 4 below happens by itself; the plan still works because the new site is safe on the old database.
 
 Deployable packages (CI artifacts, 90-day retention, on every PR run):
-* `website-<PR head sha>`: the exact `dist/` that the CI browser tests ran against, with build marker `<meta name="kaamsetu-build" content="<sha>">`, `MANIFEST-<sha>.sha256` (per file) and `KaamSetu-web-<sha>.tar.gz.sha256`. Before upload, the packaging script checks that the bundle points at `zrexqtzhdkkupyxmfqxd` and contains no secret key material.
+* `website-<PR head sha>`: the exact `dist/` that the CI browser tests ran against, with build marker `dist/version.json` (`{"sha":"<sha>"}`), `MANIFEST-<sha>.sha256` (per file) and `KaamSetu-web-<sha>.tar.gz.sha256`. Before upload, the packaging script checks that the bundle points at `zrexqtzhdkkupyxmfqxd` and contains no secret key material.
 * `website-rollback-<main sha>`: `main` built the same way. CI checks that the app source on `main` (src, app.json, package files, assets) is identical to the latest release tag `v1.3.0`, so this is the current production site rebuilt.
 
 If Sites builds from source instead of accepting an uploaded `dist/`, the owner deploys from `main` after the merge, as for v1.3.0. The marker then reads `local` (no `EXPO_PUBLIC_BUILD_SHA`), and the deploy is verified by `/maintenance` returning 200 (it is 404 on v1.3.0) plus the checks in step 5.

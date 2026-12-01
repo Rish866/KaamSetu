@@ -64,11 +64,12 @@ jobs:
             node -e 'const f="app.json",fs=require("fs"),j=JSON.parse(fs.readFileSync(f));j.expo.experiments={...(j.expo.experiments||{}),baseUrl:"/"+process.argv[1]};fs.writeFileSync(f,JSON.stringify(j,null,2))' "${GITHUB_REPOSITORY#*/}"
             echo "site=https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
           fi
-      - run: npx expo export --platform web
+      - run: npm run build:web # expo export + scripts/csp-hash.mjs (script hashes, version.json)
       - name: Checks before publishing
         run: |
           set -euo pipefail
-          grep -q "name=\"kaamsetu-build\" content=\"$GITHUB_SHA\"" dist/index.html
+          grep -q "\"sha\":\"$GITHUB_SHA\"" dist/version.json
+          if grep -l "script-src[^;\"]*unsafe-inline" dist/*.html; then echo "::error::'unsafe-inline' in script-src"; exit 1; fi
           grep -rIq "$EXPO_PUBLIC_SUPABASE_URL" dist/_expo || { echo "::error::bundle not configured for Supabase"; exit 1; }
           if grep -rIl -E "sb_secret_[A-Za-z0-9_-]{20,}|c2VydmljZV9yb2xl|SUPABASE_SERVICE_ROLE_KEY" dist; then echo "::error::secret key material in dist"; exit 1; fi
           [ -z "$(find dist -path '*node_modules*' -print -quit)" ] || { echo "::error::node_modules folder in dist"; exit 1; }
@@ -106,7 +107,7 @@ jobs:
           set -euo pipefail
           # Pages caches pages for up to 10 minutes; a query string bypasses the cached copy.
           # Read the whole page first: `curl | grep -q` fails under pipefail when grep stops reading early.
-          served() { local page; page=$(curl -sSL "$SITE/?v=$GITHUB_SHA-$RANDOM") || return 1; [[ "$page" == *"content=\"$GITHUB_SHA\""* ]]; }
+          served() { local v; v=$(curl -sSL "$SITE/version.json?v=$GITHUB_SHA-$RANDOM") || return 1; [[ "$v" == *"\"sha\":\"$GITHUB_SHA\""* ]]; }
           for i in $(seq 1 40); do served && break; echo "waiting for Pages to serve $GITHUB_SHA"; sleep 15; done
           served || { echo "::error::$SITE does not serve build $GITHUB_SHA"; exit 1; }
           node scripts/verify-production.mjs --site "$SITE" --expect-schema 202611270004

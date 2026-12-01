@@ -4,7 +4,7 @@
 set -euo pipefail
 label="$1"; sha="$2"; out="website-package"
 rm -rf "$out"; mkdir -p "$out"
-grep -q "name=\"kaamsetu-build\" content=\"$sha\"" dist/index.html || [ "$sha" = "none" ] || { echo "::error::build marker $sha missing in dist/index.html"; exit 1; }
+grep -q "\"sha\":\"$sha\"" dist/version.json || [ "$sha" = "none" ] || { echo "::error::build marker $sha missing in dist/version.json"; exit 1; }
 grep -rIq "https://zrexqtzhdkkupyxmfqxd.supabase.co" dist/_expo || { echo "::error::bundle is not configured for the production Supabase project"; exit 1; }
 if [ -n "$(find dist -path '*node_modules*' -print -quit)" ]; then
   # The rollback package rebuilds whatever main is live; it may predate the fix, so it is allowed with a warning.
