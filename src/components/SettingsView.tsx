@@ -106,7 +106,7 @@ export function SettingsView({ role }: { role: 'Candidate' | 'Employer' }) {
       <Field label="Current password" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
       <Row><Field label="New password" value={pw} onChangeText={setPw} secureTextEntry autoComplete="new-password" hint="At least 10 characters with upper case, lower case and a number." /><Field label="Repeat new password" value={pw2} onChangeText={setPw2} secureTextEntry autoComplete="new-password" /></Row>
       <Turnstile action="reauth" onToken={setCaptchaToken} resetSignal={captchaRound} />
-      <PrimaryButton label="Change password" icon="key-outline" onPress={changePassword} />
+      <PrimaryButton label="Change password" icon="key-outline" onPress={changePassword} disabled={captchaRequired && !captchaToken} />
       <Field label="Change email address" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" hint="We email a confirmation link to both addresses." /><PrimaryButton label="Send confirmation link" variant="secondary" onPress={changeEmail} />
       <Banner tone="warn">Accounts that use only a mobile number cannot recover a forgotten password until SMS delivery is switched on. Add an email address to your account so you can always reset your password.</Banner>
       <Row><PrimaryButton label="Sign out of this device" variant="secondary" onPress={localSignOut} /><PrimaryButton label="Sign out of all devices" variant="secondary" onPress={() => setConfirmAll(true)} /></Row>
