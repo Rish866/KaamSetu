@@ -10,22 +10,23 @@ on:
     tags:
       - 'v*'
 
+# Read-only by default; only the job that publishes the GitHub release may write.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   android-apk:
     name: Android APK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
@@ -39,7 +40,7 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "release/KaamSetu-${{ github.ref_name }}.apk"
           # Fixed name as well, so the website can always link to .../releases/latest/download/KaamSetu.apk
           cp android/app/build/outputs/apk/release/app-release.apk release/KaamSetu.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: kaamsetu-android-apk
           path: release/KaamSetu*.apk
@@ -49,8 +50,8 @@ jobs:
     name: iOS simulator app
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -76,7 +77,7 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent \
             ios/build/Build/Products/Release-iphonesimulator/KaamSetu.app \
             "release/KaamSetu-iOS-Simulator-${{ github.ref_name }}.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: kaamsetu-ios-simulator
           path: release/KaamSetu-iOS-Simulator-*.zip
@@ -86,8 +87,8 @@ jobs:
     name: Website
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -97,7 +98,7 @@ jobs:
         run: |
           mkdir -p release
           tar -czf "release/KaamSetu-web-${{ github.ref_name }}.tar.gz" -C dist .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: kaamsetu-website
           path: release/KaamSetu-web-*.tar.gz
@@ -109,16 +110,16 @@ jobs:
     env:
       HAS_SIGNING: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: env.HAS_SIGNING == 'true'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: env.HAS_SIGNING == 'true'
         with:
           node-version: 22
           cache: npm
       - if: env.HAS_SIGNING == 'true'
         run: npm ci && npx expo prebuild --platform android --no-install
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         if: env.HAS_SIGNING == 'true'
         with:
           distribution: temurin
@@ -141,7 +142,7 @@ jobs:
             -Pandroid.injected.signing.key.password="$KEY_PASS"
           rm -f "$RUNNER_TEMP/upload.jks"
           mkdir -p ../release && cp app/build/outputs/bundle/release/app-release.aab "../release/KaamSetu-${{ github.ref_name }}.aab"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: env.HAS_SIGNING == 'true'
         with:
           name: kaamsetu-android-aab
@@ -156,9 +157,9 @@ jobs:
     env:
       HAS_EXPO: ${{ secrets.EXPO_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: env.HAS_EXPO == 'true'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: env.HAS_EXPO == 'true'
         with:
           node-version: 22
@@ -177,13 +178,15 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     needs: [android-apk, ios-simulator, website, android-aab]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: kaamsetu-*
           path: release
           merge-multiple: true
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: src
       - name: Checksums and release notes
@@ -192,7 +195,7 @@ jobs:
           notes="src/docs/releases/${{ github.ref_name }}.md"
           if [ -f "$notes" ]; then cp "$notes" release-notes.md; else echo "KaamSetu ${{ github.ref_name }}" > release-notes.md; fi
           printf '\n\n## Assets\n- APK: installable Android test build\n- AAB: signed Play bundle (only when signing is configured)\n- iOS Simulator zip\n- Website archive\n- SHA256SUMS.txt\n' >> release-notes.md
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           name: KaamSetu ${{ github.ref_name }}
           body_path: release-notes.md
