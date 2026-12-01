@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
 import { Linking, Platform } from 'react-native';
+import { matchesSignature } from './file-signature';
 import { supabase } from './supabase';
 
 export const RESUME_TYPES = {
@@ -24,6 +25,8 @@ export async function pickFile(types: Record<string, string>, maxBytes: number):
   if (asset.size !== undefined && asset.size > maxBytes) throw new Error(`The file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB.`);
   const bytes = await (await fetch(asset.uri)).arrayBuffer();
   if (bytes.byteLength === 0 || bytes.byteLength > maxBytes) throw new Error(`Files must be between 1 byte and ${Math.round(maxBytes / 1024 / 1024)} MB.`);
+  // A renamed file (e.g. a program saved as .pdf) is refused before anything is uploaded.
+  if (!matchesSignature(bytes, mime)) throw new Error(`This file is not a real ${ext.toUpperCase()} file. Choose the original document.`);
   const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes);
   const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
   return { name: asset.name.slice(0, 120), mime, ext, bytes, sha256 };

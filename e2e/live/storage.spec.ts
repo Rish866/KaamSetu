@@ -36,6 +36,24 @@ test.beforeAll(async ({ browser }) => {
   ownerToken = s1.access_token; otherToken = s2.access_token; employerToken = s3.access_token; ownerId = s1.user.id; employerId = s3.user.id;
 });
 
+test('a renamed program is refused in the app before upload; the buckets refuse wrong types and oversize files', async () => {
+  // Client: a Windows executable named cv.pdf never leaves the device.
+  await owner.goto(`${env.base}/candidate/profile`);
+  const chooser = owner.waitForEvent('filechooser');
+  await btn(owner, /^(Upload resume|Replace resume)$/).click();
+  await (await chooser).setFiles({ name: 'cv.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([Buffer.from('MZ'), Buffer.alloc(510, 0x90)]) });
+  await expect(owner.getByText('This file is not a real PDF file. Choose the original document.')).toBeVisible({ timeout: 20_000 });
+  expect(await q('select count(*)::int n from public.resumes where candidate_id = $1', [ownerId])).toEqual([{ n: 0 }]);
+  // Storage API (migration 202612010001): declared type and size are enforced per bucket.
+  const put = (bucket: string, name: string, type: string, body: Buffer) => fetch(`${env.supabaseUrl}/storage/v1/object/${bucket}/${ownerId}/${name}`,
+    { method: 'POST', headers: { apikey: env.anonKey, Authorization: `Bearer ${ownerToken}`, 'Content-Type': type }, body });
+  expect((await put('resumes', `${run}.exe`, 'application/x-msdownload', Buffer.from('MZ'))).status).toBeGreaterThanOrEqual(400);
+  expect((await put('resumes', `${run}-big.pdf`, 'application/pdf', Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(5 * 1024 * 1024)]))).status).toBeGreaterThanOrEqual(400);
+  expect((await put('profile-photos', `${run}.png`, 'image/svg+xml', Buffer.from('<svg/>'))).status).toBeGreaterThanOrEqual(400);
+  expect((await put('profile-photos', `${run}-big.png`, 'image/png', Buffer.alloc(2 * 1024 * 1024 + 1))).status).toBeGreaterThanOrEqual(400);
+  expect(await q(`select count(*)::int n from storage.objects where name like $1`, [`${ownerId}/${run}%`])).toEqual([{ n: 0 }]);
+});
+
 test('uploaded resume is quarantined: nobody, including the owner, can get a download URL', async () => {
   await uploadResume(owner);
   const [r] = await q('select id, storage_path, scan_status from public.resumes where candidate_id = $1 and active', [ownerId]);
