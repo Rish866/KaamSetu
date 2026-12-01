@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Check required secrets and confirmation
         env:
@@ -53,7 +53,7 @@ jobs:
           if [ "$ACTION" = "apply" ] && [ "$CONFIRM" != "APPLY $PROJECT_REF" ]; then echo "::error::apply requires confirm = 'APPLY $PROJECT_REF'"; exit 1; fi
           echo "Ref: $GITHUB_REF @ $GITHUB_SHA, action: $ACTION"
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: 3.2.0
 
@@ -134,7 +134,7 @@ jobs:
           (cd backup && sha256sum *.gpg | tee SHA256SUMS.txt && wc -c *.gpg)
           echo "BACKUP_STAMP=$stamp" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: backup_upload
         if: inputs.action == 'backup' || inputs.action == 'apply'
         with:
@@ -181,13 +181,13 @@ jobs:
           DB_URL: ${{ steps.conn.outputs.url }}
         run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/production-checks.sql
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: inputs.action == 'apply' || inputs.action == 'checks'
         with:
           node-version: 22
       - name: Public API verification (anonymous, read-only)
         if: inputs.action == 'apply' || inputs.action == 'checks'
-        run: node scripts/verify-production.mjs --expect-schema 202611270004 || echo "::warning::Public verification reported failures (expected until the v1.4.0 website is deployed)."
+        run: node scripts/verify-production.mjs --expect-schema 202612010002 || echo "::warning::Public verification reported failures (expected until the v1.4.0 website is deployed)."
 
       - name: Deploy the public unsubscribe Edge Function
         if: inputs.action == 'functions'
@@ -208,7 +208,7 @@ jobs:
           echo "::add-mask::$k"
           echo "ANON_KEY=$a" >> "$GITHUB_ENV"; echo "SERVICE_KEY=$k" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: inputs.action == 'auth-probe' || inputs.action == 'resume-go-live'
         with:
           node-version: 22

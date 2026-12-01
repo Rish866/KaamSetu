@@ -164,3 +164,91 @@ test('matching weights: admin-only, validated, versioned, audited and effective'
   assert.equal((await api.q(`select count(*)::int n from private.audit_events where action='matching.weights_changed'`)).rows[0].n, 1);
   assert.ok(await failure(api.as(admin, (s) => s('update public.matching_versions set active=false'))));
 });
+
+// Migration 202612010002 rewrote job_feed and search_candidates to filter before scoring. The previous definitions are
+// loaded from their original migration files under *_v0 names, and every result must be identical.
+test('pre-filtered job_feed and search_candidates return exactly what the previous versions returned', async () => {
+  const { readFileSync } = await import('node:fs');
+  const legacy = (file, fn) => {
+    const sql = readFileSync(new URL(`../../supabase/migrations/${file}`, import.meta.url), 'utf8');
+    const start = sql.search(new RegExp(`create (or replace )?function public\\.${fn}\\(`));
+    const end = sql.indexOf('end $$;', start) + 'end $$;'.length;
+    return sql.slice(start, end).replace(`public.${fn}(`, `public.${fn}_v0(`);
+  };
+  await api.db.exec(legacy('202611200002_product_features.sql', 'job_feed'));
+  await api.db.exec(legacy('202611200004_review_fixes.sql', 'search_candidates'));
+  await api.q('grant execute on function public.job_feed_v0, public.search_candidates_v0 to authenticated');
+
+  const cats = (await api.q('select id from public.job_categories order by name limit 2')).rows.map((r) => r.id);
+  const eq = await makeCompany(api, admin, 'Equivalence Co');
+  const mk = (o) => makeJob(api, admin, eq, o);
+  const jobs = {
+    nm: await mk({ title: 'Support desk Navi Mumbai', city: 'Navi Mumbai', work_mode: 'onsite', employment_type: 'part_time', salary_min: 300000, salary_max: 400000 }),
+    thane: await mk({ title: 'Support desk Thane', city: 'Thane', work_mode: 'hybrid', salary_max: 900000, exp_min: 36 }),
+    pune: await mk({ title: 'Sales Pune', city: 'Pune', work_mode: 'onsite', skills: ['CRM'], employment_type: 'contract' }),
+    remote: await mk({ title: 'Remote CRM analyst', work_mode: 'remote', city: null, salary_max: 1200000 }),
+    closed: await mk({ title: 'Closed role', city: 'Thane' }),
+    draft: await mk({ title: 'Draft role', city: 'Thane', publish: false }),
+  };
+  await api.q('update public.jobs set category_id = $2 where id = any($1)', [[jobs.nm, jobs.pune], cats[0]]);
+  await api.q('update public.jobs set category_id = $2 where id = any($1)', [[jobs.thane], cats[1]]);
+  await api.q(`update public.jobs set closes_at = now() - interval '1 day' where id = $1`, [jobs.closed]);
+  await api.q(`update public.jobs set published_at = now() - interval '20 days' where id = $1`, [jobs.thane]);
+
+  const viewer = await makeCandidate(api, 'Equivalence Viewer', { city: 'Thane' });
+  await api.as(viewer, async (s) => {
+    await s('select public.toggle_saved_job($1)', [jobs.pune]);
+    await s('select public.apply_to_job($1)', [jobs.thane]);
+  });
+  const feed = (fn, p) => api.as(viewer, async (s) => (await s(`select * from public.${fn}(p_query => $1, p_city => $2, p_locality => $3, p_min_salary => $4,
+      p_max_exp_months => $5, p_work_mode => $6, p_category => $7, p_employment_type => $8, p_sort => $9, p_saved_only => $10, p_limit => $11, p_offset => $12)`,
+    [p.query ?? null, p.city ?? null, p.locality ?? null, p.minSalary ?? null, p.maxExp ?? null, p.mode ?? null, p.category ?? null, p.type ?? null,
+      p.sort ?? 'match', p.saved ?? false, p.limit ?? 30, p.offset ?? 0])).rows);
+  const cases = [{}, { sort: 'salary' }, { sort: 'recent' }, { city: 'Thane' }, { city: 'Navi Mumbai' }, { query: 'crm' }, { query: 'support', sort: 'salary' },
+    { minSalary: 800000 }, { maxExp: 24 }, { mode: 'onsite' }, { type: 'part_time' }, { category: cats[0] }, { category: cats[1], sort: 'recent' },
+    { saved: true }, { limit: 2 }, { limit: 2, offset: 2 }, { limit: 1, offset: 1, sort: 'salary' }, { limit: 2, offset: 1, sort: 'recent' }, { offset: 50 }];
+  let nonEmpty = 0;
+  for (const c of cases) {
+    const [before, after] = [await feed('job_feed_v0', c), await feed('job_feed', c)];
+    assert.deepEqual(after, before, `job_feed ${JSON.stringify(c)}`);
+    if (after.length) nonEmpty += 1;
+  }
+  assert.ok(nonEmpty >= 15, 'the cases exercise real results');
+  const all = await feed('job_feed', {});
+  assert.ok(!all.some((r) => [jobs.closed, jobs.draft].includes(r.job_id)), 'closed and draft jobs stay hidden');
+
+  // Candidates with different work-mode / employment-type preferences, so the cheap pre-filter removes some of them.
+  const people = [
+    ['Eq Onsite', { city: 'Navi Mumbai' }, `update public.candidate_profiles set work_modes = '{onsite}' where user_id = $1`],
+    ['Eq Remote only', { city: 'Navi Mumbai' }, `update public.candidate_profiles set work_modes = '{remote}' where user_id = $1`],
+    ['Eq Full-time only', { city: 'Navi Mumbai' }, `update public.candidate_profiles set employment_types = '{full_time}' where user_id = $1`],
+    ['Eq Thane', { city: 'Thane', months: 60 }, null],
+    ['Eq Pune CRM', { city: 'Pune', skills: ['CRM'], salary: 900000 }, null],
+    ['Eq Junior', { city: 'Navi Mumbai', months: 6, salary: 300000 }, null],
+  ];
+  for (const [name, o, sql] of people) {
+    const c = await makeCandidate(api, name, { ...o, discovery: true });
+    if (sql) await api.q(sql, [c.id]);
+  }
+  const search = (fn, job, p) => api.as(eq.owner, async (s) => (await s(`select * from public.${fn}($1, $2, $3, $4, $5, $6, $7)`,
+    [job, p.skill ?? null, p.city ?? null, p.min ?? null, p.max ?? null, p.salary ?? null, p.limit ?? 25])).rows);
+  let found = 0;
+  for (const [job, p] of [[jobs.nm, {}], [jobs.nm, { city: 'Navi Mumbai' }], [jobs.nm, { min: 12 }], [jobs.pune, { skill: 'crm' }], [jobs.pune, {}],
+    [jobs.thane, { max: 24 }], [jobs.thane, { salary: 500000 }], [jobs.remote, {}], [jobs.remote, { limit: 1 }]]) {
+    const [before, after] = [await search('search_candidates_v0', job, p), await search('search_candidates', job, p)];
+    assert.deepEqual(after, before, `search_candidates ${JSON.stringify(p)}`);
+    found += after.length;
+  }
+  assert.ok(found > 0, 'the cases exercise real results');
+  const nm = (await search('search_candidates', jobs.nm, {})).map((r) => r.headline);
+  assert.ok(nm.length > 0);
+  const ids = (await search('search_candidates', jobs.nm, {})).map((r) => r.candidate_id);
+  const prefs = (await api.q('select work_modes, employment_types from public.candidate_profiles where user_id = any($1)', [ids])).rows;
+  assert.ok(prefs.every((r) => r.work_modes.includes('onsite') && r.employment_types.includes('part_time')), 'onsite part-time job: only people who accept it');
+});
+
+test('supporting indexes for the pre-filters exist', async () => {
+  const names = (await api.q(`select indexname from pg_indexes where schemaname = 'public'`)).rows.map((r) => r.indexname);
+  for (const n of ['jobs_published_category_idx', 'jobs_published_location_idx', 'jobs_published_mode_type_idx', 'locations_city_locality_idx', 'candidate_profiles_discovery_idx'])
+    assert.ok(names.includes(n), n);
+});

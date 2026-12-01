@@ -27,21 +27,40 @@ GoTrue (sessions, refresh, rate limits, enumeration behaviour), the Storage HTTP
 
 ## Staging checks that need a real Supabase project (not yet run)
 - [ ] Signed URL returns 400/403 after 60 seconds.
-- [ ] Upload of a `.exe` renamed `.pdf` is accepted by Storage (MIME is client-declared) but rejected by the worker's structural check (`not_a_pdf`; tested on the local stack in CI).
+- [ ] Upload of a `.exe` renamed `.pdf`: refused by the app (signature check); through the raw API it is accepted when declared as PDF and then rejected by the worker (`not_a_pdf`); wrong declared types and oversize files are refused by the buckets (local stack spec).
 - [ ] Session refresh works after 1 hour; inactivity timeout signs the user out.
 - [ ] 31st sign-in attempt within the rate-limit window is throttled.
 - [ ] Password `password12` is rejected server-side.
 - [ ] Email change requires confirmation from both addresses.
 
-## Known gaps and decisions
-* **Malware scanning is externally blocked.** The pipeline, quarantine, structural checks, retries and a ClamAV REST adapter exist; no scanner is deployed. Until one is, every resume stays quarantined: nobody can download it and employers cannot open it.
-* **Email delivery is externally blocked** on a provider account and verified domain. Messages queue; admins see the backlog.
-* **Email confirmation is off** (unchanged from v1.3.0) until SMTP exists, so email ownership is unverified; contact disclosure labels unverified email/phone, and team invitations cannot be accepted.
-* **CAPTCHA:** integration point only (`supabase/config.toml`), needs a Cloudflare Turnstile site.
-* **Leaked-password protection:** Supabase paid-plan setting, not enabled.
-* **CSP** allows `'unsafe-inline'` scripts (Expo static export inlines a hydration script). `public/_headers` may not be honoured by the Sites host; the `<meta>` CSP is.
-* **Open review items (medium/low):** `job_feed`/`search_candidates` compute scores per row (fine at pilot scale, needs pre-filtering later); a job id can be probed through `report_job` existence errors (ids are random UUIDs); identical company identifiers across companies are not flagged; default privileges for objects created by `supabase_admin` are Supabase-managed. Tracked in docs/reviews/.
-* `npm audit --omit=dev`: no high/critical; moderate findings in transitive dependencies.
+## Known gaps and decisions (reviewed 2026-12-01)
+* **Malware scanning works.** Resumes are scanned by the background worker with the ClamAV command-line scanner (Docker
+  image, bundled signatures) plus structural checks; verified in production on 2026-11-25 (go-live test 9/9, run
+  45597894838), uploads switched on since. Until a file is scanned it stays quarantined. The ClamAV REST adapter in
+  `supabase/functions/_shared/scanner.ts` is not used.
+* **Email works.** Outbound app and Auth mail via Resend on `send.getkaamsetu.in` since 2026-11-24 (runs 45366612896, 45367289078).
+* **Email confirmation:** on in `supabase/config.toml` (and the local test stack). Production setting: see docs/AUDIT.md.
+* **CAPTCHA:** Cloudflare Turnstile on sign-up, sign-in, reset request and the password re-check (web, when
+  `EXPO_PUBLIC_TURNSTILE_SITE_KEY` is set); config enables it with the secret from env. **Not yet active in production**:
+  it needs a Turnstile site (Cloudflare account) and the secret in Supabase. **Decision needed before enabling:** the
+  Android/iPhone apps have no Turnstile widget, so production CAPTCHA would stop the apps from signing in or up; and
+  the production live journey cannot pass a real Turnstile challenge non-interactively.
+* **Leaked-password protection:** Supabase paid-plan setting; not enabled (plan: OWNER TO CONFIRM).
+* **CSP:** `script-src` has no `'unsafe-inline'`; `scripts/csp-hash.mjs` adds the sha256 of Expo's one inline hydration
+  script at build time (browser test asserts no violations). `style-src` still allows `'unsafe-inline'` (React Native Web
+  writes styles at run time). The CSP is a `<meta>` tag, which cannot set `frame-ancestors`.
+* **HTTP security headers (HSTS, X-Frame-Options, frame-ancestors, nosniff, Referrer-Policy, Permissions-Policy):
+  not sent.** GitHub Pages ignores `public/_headers`. They need the Cloudflare proxy described in
+  docs/CLOUDFLARE_HEADERS.md. Until then the site can be framed (clickjacking) and has no HSTS beyond the browser's HTTPS upgrade.
+* **Uploads:** the app checks file signatures before upload (`src/lib/file-signature.ts`) and the buckets limit declared
+  types and sizes (migration 202612010001). Storage does not inspect content, so a client that bypasses the app can
+  still store a renamed file declared as PDF; the worker's structural check then rejects it (`not_a_pdf`) and it is never served.
+* **Open review items (medium/low):** a job id can be probed through `report_job` existence errors (ids are random
+  UUIDs); identical company identifiers across companies are not flagged; default privileges for objects created by
+  `supabase_admin` are Supabase-managed. `job_feed`/`search_candidates` now filter before scoring (migration 202612010002).
+* **Supply chain:** every GitHub Action is pinned to a commit SHA; Dependabot (npm, actions) weekly; CI fails on high
+  or critical `npm audit --omit=dev` findings. 3 moderate findings remain in Expo build tooling (minimatch via
+  @expo/fingerprint); npm's suggested fix is an SDK downgrade, so they are accepted until Expo ships a patch.
 
 ## Independent penetration test checklist (for an external tester)
 - [ ] Attempt to read or modify another user's rows through the REST API with a valid JWT (all tables in `public`).

@@ -32,21 +32,21 @@ token_verifications = 30
 timebox = "720h"
 inactivity_timeout = "336h"
 
-# CAPTCHA integration point. Enable after creating a Cloudflare Turnstile site (owner action).
-# [auth.captcha]
-# enabled = true
-# provider = "turnstile"
-# secret = "env(SUPABASE_AUTH_CAPTCHA_SECRET)"
+# Cloudflare Turnstile. The secret is never committed: production reads it from the Supabase project settings; the local
+# stack (scripts/local-stack-e2e.sh) exports Cloudflare's public always-pass TEST secret. Sign-up, password sign-in and
+# password-reset requests then need a token (web widget: src/components/Turnstile.web.tsx).
+[auth.captcha]
+enabled = true
+provider = "turnstile"
+secret = "env(SUPABASE_AUTH_CAPTCHA_SECRET)"
 
 [auth.email]
 enabled = true
-# OFF until a custom SMTP provider with a verified domain is configured (Supabase's built-in mailer is for testing only).
-# Consequence while off: email ownership is unverified, so team invitations (which require a confirmed email) cannot be accepted.
-# Turn ON in the same change that configures SMTP. See docs/OWNER_ACTIONS.md.
-enable_confirmations = false
+# New email sign-ups must confirm their address (SMTP via Resend works since 2026-11-24). Phone sign-ups are unaffected.
+enable_confirmations = true
 double_confirm_changes = true
-# The app re-checks the current password before changing it (src/components/SettingsView.tsx).
-secure_password_change = false
+# Changing the password needs a recent sign-in; the app re-checks the current password first (src/components/SettingsView.tsx).
+secure_password_change = true
 max_frequency = "1m"
 
 [auth.sms]

@@ -69,8 +69,9 @@ echo "tables with data in backup: $tables, rows: $rows, all counts equal: $([ $f
 grep -E '^"?(public|auth)"?\.' "$work/expected.txt" | grep -E 'profiles|companies|jobs|applications|resumes|consent_records|users' | sed 's/^/  /' || true
 
 sv=$(psql "$db" -At -c "select public.schema_version()" 2>/dev/null || echo missing)
-echo "restored schema_version: $sv (expected ${EXPECT_SCHEMA:-any})"
-if [ -n "${EXPECT_SCHEMA:-}" ] && [ "$sv" != "$EXPECT_SCHEMA" ]; then fail=1; fi
+echo "restored schema_version: $sv (expected at least ${EXPECT_SCHEMA:-any})"
+# At least EXPECT_SCHEMA: versions are timestamps, and a backup taken after a later migration is equally valid.
+if [ -n "${EXPECT_SCHEMA:-}" ] && { [ "$sv" = missing ] || [[ "$sv" < "$EXPECT_SCHEMA" ]]; }; then fail=1; fi
 
 psql "$db" -v ON_ERROR_STOP=1 -f "$repo/scripts/production-checks.sql" >/dev/null && echo "catalog checks on restored copy: passed" || { echo "catalog checks on restored copy: FAILED"; fail=1; }
 

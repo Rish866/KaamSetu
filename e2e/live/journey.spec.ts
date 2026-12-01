@@ -3,7 +3,7 @@
 // Accounts are qa+<run>-...; the candidate and employer are deleted at the end through the product's own deletion flow.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { btn, card, choosePlace, configured, confirmDialog, env, expectPortal, inCard, password, qaEmail, reason, signIn, signUp, uploadResume } from './helpers';
+import { btn, card, choosePlace, configured, confirmDialog, env, expectPortal, inCard, password, qaEmail, reason, signIn, uploadResume, register } from './helpers';
 
 test.skip(!configured, 'LIVE_BASE_URL, LIVE_ADMIN_EMAIL and LIVE_ADMIN_PASSWORD are required');
 test.describe.configure({ mode: 'serial' });
@@ -22,7 +22,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test('1. candidate registers', async () => {
-  await signUp(c, 'candidate', cand);
+  await register(c, 'candidate', cand);
   await expectPortal(c, 'candidate');
 });
 
@@ -52,7 +52,7 @@ test('3-4. candidate uploads a resume (quarantined until scanned) or, while uplo
 });
 
 test('5-7. employer registers, creates a company and submits verification evidence', async () => {
-  await signUp(e, 'employer', emp);
+  await register(e, 'employer', emp);
   await expectPortal(e, 'employer');
   await e.getByRole('textbox', { name: 'Registered legal name' }).fill(`${emp.company} Pvt Ltd`);
   await e.getByRole('textbox', { name: 'Public brand name' }).fill(emp.company);

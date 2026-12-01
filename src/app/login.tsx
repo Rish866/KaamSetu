@@ -13,7 +13,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Turnstile } from '../components/Turnstile';
 import { Card, Logo, Pill, PrimaryButton } from '../components/ui';
+import { captchaRequired } from '../lib/captcha';
+import { authErrorMessage } from '../lib/auth-errors';
 import { supabase } from '../lib/supabase';
 import { NOTICE_VERSION } from '../content/legal';
 import { validatePassword } from '../lib/password';
@@ -28,19 +31,6 @@ type Mode = 'sign-in' | 'sign-up';
 function indianPhone(value: string) {
   const digits = value.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').slice(-10);
   return digits.length === 10 ? `+91${digits}` : null;
-}
-
-// Messages never confirm whether an email or phone number is registered.
-function authMessage(message: string) {
-  const normalized = message.toLowerCase();
-  if (normalized.includes('invalid login credentials')) return 'The email/mobile number or password is incorrect.';
-  if (normalized.includes('already') || normalized.includes('exists') || normalized.includes('duplicate')) return 'We could not create an account with these details. If you already have an account, sign in or reset your password.';
-  if (normalized.includes('rate limit') || normalized.includes('too many')) return 'Too many attempts. Please wait a few minutes and try again.';
-  if (normalized.includes('password')) return 'Choose a stronger password: at least 10 characters with upper case, lower case and a number.';
-  if (normalized.includes('not confirmed')) return 'Please confirm your email address using the link we sent, then sign in.';
-  if (normalized.includes('captcha')) return 'Please complete the security check and try again.';
-  if (normalized.includes('fetch') || normalized.includes('network')) return 'You appear to be offline. Check your connection and try again.';
-  return 'Something went wrong. Please try again.';
 }
 
 export default function LoginScreen() {
@@ -61,6 +51,11 @@ export default function LoginScreen() {
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // Turnstile token (web, when configured). Single use: a new one is requested after every Auth call.
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaRound, setCaptchaRound] = useState(0);
+  const captchaPending = captchaRequired && !captchaToken;
+  const usedCaptcha = () => { setCaptchaToken(null); setCaptchaRound((n) => n + 1); };
   const normalizedPhone = useMemo(() => indianPhone(identifier), [identifier]);
   const normalizedEmail = identifier.trim().toLowerCase();
 
@@ -115,13 +110,16 @@ export default function LoginScreen() {
       if (!accepted) return setMessage('Please confirm that you are 18+ and accept the Privacy Notice and Terms.');
     }
 
+    if (captchaPending) return setMessage('Please complete the security check and try again.');
     setBusy(true);
     setMessage(null);
+    const captcha = captchaToken ?? undefined;
+    usedCaptcha();
     if (mode === 'sign-in') {
-      const { error } = await supabase.auth.signInWithPassword(authCredentials);
+      const { error } = await supabase.auth.signInWithPassword({ ...authCredentials, options: { captchaToken: captcha } });
       if (error) {
         setBusy(false);
-        return setMessage(authMessage(error.message));
+        return setMessage(authErrorMessage(error, 'sign-in'));
       }
       await continueToPortal();
       setBusy(false);
@@ -130,11 +128,11 @@ export default function LoginScreen() {
 
     const { data, error } = await supabase.auth.signUp({
       ...authCredentials,
-      options: { data: { display_name: name.trim(), account_kind: loginRole, accepted_notice_version: NOTICE_VERSION } },
+      options: { captchaToken: captcha, data: { display_name: name.trim(), account_kind: loginRole, accepted_notice_version: NOTICE_VERSION } },
     });
     if (error) {
       setBusy(false);
-      return setMessage(authMessage(error.message));
+      return setMessage(authErrorMessage(error, 'sign-up'));
     }
     // Supabase returns a user with no identities when the address is already registered. Show the same
     // neutral message as a fresh sign-up so the screen never reveals which addresses have accounts.
@@ -151,13 +149,16 @@ export default function LoginScreen() {
 
   async function requestPasswordReset() {
     if (identityKind !== 'email' || !/^\S+@\S+\.\S+$/.test(normalizedEmail)) return setMessage('Enter your registered email address first.');
+    if (captchaPending) return setMessage('Please complete the security check and try again.');
+    const captcha = captchaToken ?? undefined;
+    usedCaptcha();
     setBusy(true);
     setMessage(null);
     const webOrigin = Platform.OS === 'web' && typeof globalThis.location?.origin === 'string' ? globalThis.location.origin : null;
     const redirectTo = webOrigin ? `${webOrigin}${webBasePath}/reset-password` : Linking.createURL('/reset-password');
-    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo });
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo, captchaToken: captcha });
     setBusy(false);
-    setMessage(error ? authMessage(error.message) : 'If this email is registered, a secure password-reset link has been sent.');
+    setMessage(error ? authErrorMessage(error, 'reset-request') : 'If this email is registered, a secure password-reset link has been sent.');
   }
 
   return <SafeAreaView style={styles.safe}><KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -174,8 +175,9 @@ export default function LoginScreen() {
         <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 10 characters" secureTextEntry={!showPassword} autoCapitalize="none" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'} onRightPress={() => setShowPassword((value) => !value)} />
         {mode === 'sign-up' && <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter the same password again" secureTextEntry={!showPassword} autoCapitalize="none" autoComplete="new-password" />}
         {mode === 'sign-up' && <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: accepted }} accessibilityLabel="I am 18 or older and agree to the Privacy Notice and Terms" onPress={() => setAccepted((value) => !value)} style={styles.consent}><Ionicons name={accepted ? 'checkbox' : 'square-outline'} size={22} color={accepted ? colors.teal : colors.inkSoft} /><Text style={styles.consentText}>I am 18 or older and agree to the Privacy Notice and Terms. KaamSetu will use my chosen identifier for account security and essential updates.</Text></Pressable>}
-        <PrimaryButton label={busy ? 'Please wait…' : mode === 'sign-in' ? 'Sign in securely' : 'Create my account'} onPress={submit} disabled={busy} icon={mode === 'sign-in' ? 'log-in-outline' : 'person-add-outline'} />
-        {mode === 'sign-in' && identityKind === 'email' && <Pressable accessibilityRole="button" onPress={requestPasswordReset} disabled={busy}><Text style={styles.forgot}>Forgot password?</Text></Pressable>}
+        <Turnstile action={mode === 'sign-in' ? 'login' : 'signup'} onToken={setCaptchaToken} resetSignal={captchaRound} />
+        <PrimaryButton label={busy ? 'Please wait…' : mode === 'sign-in' ? 'Sign in securely' : 'Create my account'} onPress={submit} disabled={busy || captchaPending} icon={mode === 'sign-in' ? 'log-in-outline' : 'person-add-outline'} />
+        {mode === 'sign-in' && identityKind === 'email' && <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || captchaPending }} onPress={requestPasswordReset} disabled={busy || captchaPending}><Text style={[styles.forgot, captchaPending && styles.disabled]}>Forgot password?</Text></Pressable>}
         {message && <View accessibilityRole="alert" style={styles.message}><Ionicons name="information-circle" size={19} color={colors.teal} /><Text style={styles.messageText}>{message}</Text></View>}
         <Text style={styles.help}>{loginRole === 'admin' ? 'Administrator access is granted only by the platform owner.' : 'Your email address or mobile number can be registered only once.'}</Text>
       </Card>

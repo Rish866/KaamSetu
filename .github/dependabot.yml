@@ -1,0 +1,21 @@
+# Weekly dependency updates, grouped so they arrive as a few reviewable PRs. Expo SDK packages move together with the
+# SDK: Dependabot PRs for expo*/react-native* must be checked with `npx expo install --fix` before merging.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      expo-and-react-native:
+        patterns: ['expo', 'expo-*', '@expo/*', 'react', 'react-dom', 'react-native', 'react-native-*', '@react-native/*']
+      dev-dependencies:
+        dependency-type: development
+      production-dependencies:
+        dependency-type: production
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      github-actions:
+        patterns: ['*']

@@ -4,7 +4,7 @@ KaamSetu is a privacy-first, two-sided recruitment marketplace for Mumbai, Navi 
 Aarvya Global Ventures LLP. One Expo SDK 58 / React Native codebase serves the website (https://www.getkaamsetu.in),
 Android (`com.rish866.kaamsetu`) and iPhone. Data lives in Supabase (Postgres + RLS, Auth, private Storage).
 
-The v1.4.0 code on `feature/product-screens` has no demo mode: every screen reads data from the configured Supabase project through row-level security and audited database functions. Production currently still runs v1.3.0; see docs/AUDIT.md for the exact state.
+Version 1.5.1. There is no demo mode in the app: every screen reads data from the configured Supabase project through row-level security and audited database functions (a seeded local demo exists for walkthroughs, `scripts/demo/`). The website is deployed from `main` to GitHub Pages; see docs/AUDIT.md for the exact production state.
 
 ## What it does
 * **Candidates:** search verified, salary-visible jobs; explainable match scores; apply, withdraw, track timeline; respond to interviews and invitations; full profile and private resume; consent controls; data export and deletion.
@@ -18,13 +18,14 @@ cp .env.example .env            # publishable values only
 npm run web                     # dev server
 npm run lint && npm run typecheck
 npm run test:unit               # pure logic
-npm run test:db                 # 80 database tests on in-process Postgres (PGlite): a simulation of Supabase, not Supabase itself
-npm run build:web && npm run test:e2e   # browser tests on the LOCAL production build (no backend)
+npm run test:db                 # 137 database tests on in-process Postgres (PGlite): a simulation of Supabase, not Supabase itself
+npm run build:web && npm run test:e2e   # build (+ CSP script hashes, version.json) and browser tests on it (no backend)
 npm run gen:types               # regenerate src/lib/database.types.ts after a migration
 ```
 
 Rules: never edit an applied migration (add a new timestamped file); never put a secret/service key in `EXPO_PUBLIC_*`;
-every new table needs RLS and a negative cross-account test in `tests/db`.
+every new table needs RLS and a negative cross-account test in `tests/db`; every workflow action is pinned to a commit SHA.
+Optional public build variable: `EXPO_PUBLIC_TURNSTILE_SITE_KEY` (shows the Cloudflare Turnstile check on sign-in forms).
 
 ## Documentation
 | File | Purpose |

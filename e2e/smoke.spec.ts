@@ -85,6 +85,40 @@ test('pages load without console errors or CSP violations', async ({ page }) => 
   await page.goto('/'); await expect(page).toHaveTitle(/KaamSetu/);
 });
 
+test('script-src has no unsafe-inline and the browser reports no CSP violations on any public page', async ({ page }) => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  for (const f of readdirSync('dist').filter((x) => x.endsWith('.html'))) {
+    const csp = readFileSync(`dist/${f}`, 'utf8').match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1] ?? '';
+    const scriptSrc = csp.split(';').find((d) => d.trim().startsWith('script-src')) ?? '';
+    expect(scriptSrc, f).not.toContain('unsafe-inline');
+    expect(scriptSrc, f).toMatch(/'sha256-[A-Za-z0-9+/=]+'/);
+  }
+  const violations: string[] = [];
+  page.on('console', (m) => { if (/Content Security Policy|Refused to (execute|load|apply|connect)/i.test(m.text())) violations.push(m.text()); });
+  await page.addInitScript(() => { document.addEventListener('securitypolicyviolation', (e) => console.error(`Content Security Policy violation: ${e.violatedDirective} ${e.blockedURI}`)); });
+  for (const p of ['/', '/login', '/privacy', '/terms', '/support', '/download']) {
+    await page.goto(p); await page.waitForLoadState('networkidle');
+    // The inline hydration script ran, i.e. its hash was accepted.
+    expect(await page.evaluate(() => (globalThis as { __EXPO_ROUTER_HYDRATE__?: boolean }).__EXPO_ROUTER_HYDRATE__), p).toBe(true);
+  }
+  expect(violations).toEqual([]);
+});
+
+test('link-preview metadata, robots, sitemap and version.json are published', async ({ page, request }) => {
+  await page.goto('/');
+  const meta = async (sel: string) => page.locator(sel).first().getAttribute('content');
+  expect(await meta('meta[property="og:image"]')).toBe('https://www.getkaamsetu.in/og.png');
+  expect(await meta('meta[name="twitter:card"]')).toBe('summary_large_image');
+  expect(await meta('meta[property="og:description"]')).toMatch(/Mumbai, Navi Mumbai, Thane and Pune/);
+  expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toBe('https://www.getkaamsetu.in/');
+  expect(await page.locator('meta[name="kaamsetu-build"]').count()).toBe(0);
+  const og = await request.get('/og.png'); expect(og.status()).toBe(200); expect(og.headers()['content-type']).toContain('image/png');
+  expect(await (await request.get('/robots.txt')).text()).toContain('Sitemap: https://www.getkaamsetu.in/sitemap.xml');
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  expect(sitemap).toContain('<loc>https://www.getkaamsetu.in/download</loc>'); expect(sitemap).not.toMatch(/admin|candidate|employer/);
+  expect(Object.keys(await (await request.get('/version.json')).json())).toContain('sha');
+});
+
 test('every route is a real static file, so deep links work on any static host (no [param] routes)', async () => {
   const { readdirSync, statSync } = await import('node:fs');
   const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(`${d}/${f}`).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]));

@@ -48,3 +48,11 @@ test-results/
 playwright-report/
 .cache-local-stack.env
 .cache-expo-serve.log
+
+# Python bytecode (scripts/sqlgen)
+scripts/sqlgen/__pycache__/
+*.pyc
+
+# Filled-in outreach trackers contain contact details: never commit them. Only the blank template is tracked.
+docs/outreach/*.xlsx
+!docs/outreach/*.template.xlsx

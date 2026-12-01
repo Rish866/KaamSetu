@@ -1,6 +1,6 @@
 // Real authentication behaviour through the UI and the Supabase Auth API of a running KaamSetu.
 import { expect, test } from '@playwright/test';
-import { btn, configured, confirmDialog, env, expectPortal, inCard, password, qaEmail, reason, run, sessionOf, signIn, signUp } from './helpers';
+import { btn, configured, confirmDialog, env, expectPortal, inCard, password, qaEmail, reason, register, run, sessionOf, signIn, signUp } from './helpers';
 
 test.skip(!configured || !env.supabaseUrl || !env.anonKey, 'LIVE_* variables required');
 test.describe.configure({ mode: 'serial' });
@@ -10,8 +10,8 @@ const email = qaEmail('auth');
 const phone = `1000${String(Date.now()).slice(-6)}`;
 const created: { email?: string; phone?: string; kind: 'candidate' | 'employer' }[] = [];
 
-test('email/password sign-up creates a candidate session; session persists across reloads', async ({ page }) => {
-  await signUp(page, 'candidate', { name: `QA Auth ${run}`, email });
+test('email/password sign-up (with email confirmation when required) creates a candidate session; session persists across reloads', async ({ page }) => {
+  await register(page, 'candidate', { name: `QA Auth ${run}`, email });
   created.push({ email, kind: 'candidate' });
   await expectPortal(page, 'candidate');
   await page.reload();
@@ -20,7 +20,7 @@ test('email/password sign-up creates a candidate session; session persists acros
 });
 
 test('mobile/password sign-up works and the number can be used to sign in', async ({ page }) => {
-  await signUp(page, 'employer', { name: `QA Phone ${run}`, phone });
+  await register(page, 'employer', { name: `QA Phone ${run}`, phone });
   created.push({ phone, kind: 'employer' });
   await expectPortal(page, 'employer');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();

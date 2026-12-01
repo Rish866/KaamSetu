@@ -18,8 +18,8 @@ jobs:
     name: Lint, types, unit, database and RLS tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -38,20 +38,20 @@ jobs:
           changed=$(git diff --name-only --diff-filter=MD "origin/${{ github.base_ref }}" -- supabase/migrations || true)
           if [ -n "$changed" ]; then echo "Existing migrations were modified or deleted: $changed"; exit 1; fi
       - name: Dependency audit (high and critical)
-        run: npm audit --audit-level=high --omit=dev
+        run: npm audit --omit=dev --audit-level=high
 
   supabase-db:
     name: Migrations, upgrade rehearsal and DB tests on real Supabase Postgres (local stack)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: 3.2.0
       - name: Upgrade rehearsal (v1.3.0-shaped data, then pending migrations)
@@ -78,13 +78,13 @@ jobs:
     env:
       EXPO_NO_TELEMETRY: 1
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: 3.2.0
       - run: npx playwright install --with-deps chromium
@@ -101,7 +101,7 @@ jobs:
           [ -f test-results/live-results.json ] && jq -r '.suites[] | .title as $f | (.. | objects | select(has("specs")) | .specs[]? | "\($f) | \(.title) | \(.tests[0].results[-1].status // "not run")")' test-results/live-results.json | sort -u || echo "no results file"
       - name: Demo walkthrough screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: demo-walkthrough
           path: test-results/demo
@@ -112,8 +112,8 @@ jobs:
     name: Edge Functions type check (Deno)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
       - name: deno check
@@ -124,8 +124,8 @@ jobs:
     name: Web production build, browser, accessibility and responsive tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -142,14 +142,14 @@ jobs:
       - name: Package the tested website (deployable archive + manifest + checksum)
         if: vars.EXPO_PUBLIC_SUPABASE_URL != ''
         run: bash scripts/package-website.sh "${{ github.event.pull_request.head.sha || github.sha }}" "${{ github.event.pull_request.head.sha || github.sha }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: vars.EXPO_PUBLIC_SUPABASE_URL != ''
         with:
           name: website-${{ github.event.pull_request.head.sha || github.sha }}
           path: website-package/
           retention-days: 90
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: playwright-traces
@@ -160,19 +160,19 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request' && vars.EXPO_PUBLIC_SUPABASE_URL != ''
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: head
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Build main (what production runs today)
         working-directory: base
-        run: npm ci && npx expo export --platform web
+        run: npm ci && npm run build:web
       - name: Same app source as the latest release tag (what the live site was built from)
         working-directory: base
         run: |
@@ -188,7 +188,7 @@ jobs:
         env:
           ALLOW_NODE_MODULES_ASSETS: 1
         run: bash ../head/scripts/package-website.sh "rollback-${{ github.event.pull_request.base.sha }}" none
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: website-rollback-${{ github.event.pull_request.base.sha }}
           path: base/website-package/
@@ -199,7 +199,7 @@ jobs:
     name: Secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: gitleaks
