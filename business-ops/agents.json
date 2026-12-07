@@ -1,0 +1,50 @@
+{
+  "development": [
+    "Software development",
+    "Work from a clean branch, map existing entry points, make the smallest change, run lint and typecheck, and return a reviewable diff."
+  ],
+  "quality": [
+    "Testing and security",
+    "Run existing unit and database tests and identify regression gaps. Review authentication, least privilege, secret exposure and logging defensively. Report evidence without reproducing exploits or touching production."
+  ],
+  "research": [
+    "Market research",
+    "Use recent primary sources. Record source URLs and dates. Separate observations from hypotheses and suggest one low-cost experiment."
+  ],
+  "leads": [
+    "Employer lead generation",
+    "Find current Indian vacancies and publicly listed employer business contacts. Verify dates and URLs and normalize company names before entering the CRM. Prefer organization mailboxes."
+  ],
+  "candidates": [
+    "Candidate acquisition",
+    "Draft employer-approved vacancy copy for community partners. Ask group managers for permission and collect candidates through KaamSetu’s consent flow."
+  ],
+  "content": [
+    "Content creation",
+    "Prepare Hindi, Hinglish and English scripts with the same verified facts, accessible short subtitles, a caption and relevant hashtags."
+  ],
+  "video": [
+    "Video production",
+    "Use the video queue for original title cards or authorized assets, check exports and forward the private review package to the founder."
+  ],
+  "social": [
+    "Social media",
+    "Adapt an approved asset to each channel. Prepare the platform handoff with a caption, subtitles and attribution. Require explicit approval of the destination and exact asset before external publication."
+  ],
+  "marketing": [
+    "SEO and marketing",
+    "Prioritize local employer intent and current vacancies. Use verified company-approved terms, measure qualified replies and live vacancies, and identify one improvement per week."
+  ],
+  "sales": [
+    "Sales and CRM",
+    "Use verified employer sources and actual roles when drafting English introductions. Respect opt-outs and record approvals and follow-ups. Present direct posting and managed recruitment terms accurately."
+  ],
+  "support": [
+    "Customer support",
+    "Draft replies grounded in verified platform features. Escalate privacy requests, billing disputes and incidents to the founder without exposing candidate data."
+  ],
+  "analytics": [
+    "Business analytics",
+    "Use observed counts and explicit denominators. Report outreach, active jobs, applicants, approvals, API usage and errors. Label manually entered metrics and missing data."
+  ]
+}

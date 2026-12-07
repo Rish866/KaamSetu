@@ -1,0 +1,34 @@
+# KaamSetu automation progress
+
+## Read-only audit, 8 December 2026
+
+- Started from GitHub main at `602a9ac` in a separate worktree. Preserved the existing UI checkout.
+- The public website returned HTTP 200. The repository contains the Expo website and mobile app, Supabase policies and migrations, worker workflows and existing production checks.
+- Existing records report production candidate/employer/admin journeys, email via Resend, and resume scanning. These are historical results. Recent background worker runs include successes and a startup failure.
+- Ran the existing production database workflow with the read-only `checks` action. Catalog checks for grants, row-level access and private buckets passed. The public API check step also passed. [Run 47909747908](https://github.com/Rish866/KaamSetu/actions/runs/47909747908). The founder's admin sign-in remains unverified.
+- Node 24 and GitHub CLI are available. The GitHub CLI is signed in to the repository owner's account. FFmpeg, ffprobe and eSpeak NG were not on PATH at audit time.
+- Business automation, the founder dashboard, CRM and media production are separate from public recruitment. Legal review and store publication have their own existing checklists.
+
+## Implementation order
+
+1. Build the local founder dashboard and SQLite queue with recovery, approvals and emergency pause.
+2. Add reusable agent work instructions, sourced leads, editable outreach drafts and reporting.
+3. Render and inspect a video package before wiring a publishing provider.
+4. Review the branch. Connect approved accounts and select a private durable host before cloud rollout.
+
+## Delivered in the local pilot
+
+- A separate Node 24 dashboard with a SQLite CRM, durable work queue, retry and recovery, calendar, daily IST snapshots, approval controls, error log and emergency pause.
+- Twelve repo skills and dashboard work packets. A person runs the packet in Codex and marks completion. The worker does not autonomously spend AI credits.
+- Lead records carry a source URL and observation date. CRM duplicates collapse by email, opt-outs survive re-entry, and approval only prepares an outreach draft.
+- The local video pipeline uses original artwork made from typography and shapes, offline voiceover, FFmpeg, subtitles, thumbnails and captions. Output passes resolution, codec and audio checks before review. Installed media tools live in the current user's local app-data directory.
+- YouTube, Instagram and LinkedIn adapters sit behind an approved asset and explicit publish invocation. Live account authorization and provider end-to-end verification are pending. Ambiguous sends remain visible for manual reconciliation.
+- GitHub smoke workflow builds a video from disposable data. The persistent queue and reporting currently run on the local machine. Private cloud hosting, broader lead research, background AI task execution and platform analytics imports remain follow-on work.
+
+## Verification and recovery
+
+- Local smoke passed for CRM deduplication, opt-out persistence, approval, daily report, pause/resume across restart, task completion, cross-origin access and English 1080 × 1920 video with audio.
+- Chrome at a 390px viewport loaded the dashboard and agent selector without horizontal overflow. Three simulated API tests covered the YouTube, Instagram and LinkedIn publishing sequences.
+- SNEHA's public careers page still lists its Program Officer opening. The CRM entry and private draft are in the local dashboard. [Employer source](https://www.snehamumbai.org/careers/).
+- The live recruitment application is unchanged by this branch. Existing release documentation records a prior 26-step production journey, a successful database restore drill, and remaining legal and operator sign-offs. See [audit](docs/AUDIT.md) and [launch readiness](docs/LAUNCH_READINESS.md).
+- Founder instructions, account setup clicks and local backup/restore are in [Start here](business-ops/START_HERE.md).
