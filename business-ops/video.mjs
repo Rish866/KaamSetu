@@ -55,7 +55,7 @@ export async function renderVideo(input, target) {
     const scene = 'scene-' + index + '.mp4';
     await writeFile(join(target,text),line);
     await writeFile(join(target,card),wrap(line,26));
-    if (wasm && input.language === 'hi') {
+    if (wasm) {
       const { default: makeSpeech } = await import(pathToFileURL(wasm).href);
       const engine = await makeSpeech({noExitRuntime:true,
         arguments:['-b','1','-v',voice,'-s','145','-w','/draft.wav',line]});

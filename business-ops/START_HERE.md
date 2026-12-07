@@ -27,7 +27,7 @@ Keep credentials in a password manager or on your approved private host's secret
 
 ## Runtime and hosting
 
-Windows uses installed Microsoft voices for English and Hinglish and the offline eSpeak NG WebAssembly package for Hindi when configured. Hinglish uses Indian English pronunciation, so review code switching before publishing. FFmpeg, ffprobe and a Devanagari font are required for the full pipeline. On Linux install FFmpeg, eSpeak NG and DejaVu / Noto fonts. Set overrides with `KAAMSETU_FFMPEG`, `KAAMSETU_FFPROBE`, `KAAMSETU_ESPEAK` or `KAAMSETU_ESPEAK_WASM`. On this PC the launcher picks up the binaries and speech package from `%LOCALAPPDATA%\KaamSetuOpsMedia`.
+Windows uses the offline eSpeak NG WebAssembly package when available. Otherwise it uses an installed Microsoft voice for the selected language. Review Hinglish pronunciation before publishing. FFmpeg, ffprobe and a Devanagari font are required for the full pipeline. On Linux install FFmpeg, eSpeak NG and DejaVu / Noto fonts. Set overrides with `KAAMSETU_FFMPEG`, `KAAMSETU_FFPROBE`, `KAAMSETU_ESPEAK` or `KAAMSETU_ESPEAK_WASM`. On this PC the launcher picks up the binaries and speech package from `%LOCALAPPDATA%\KaamSetuOpsMedia`.
 
 GitHub Actions runs tests with a disposable CRM. A private long-running Node host with a persistent disk is the next cloud step. Keep the service on loopback behind a private, authenticated access layer. GitHub Pages is static and this backend requires a persistent writable disk. An n8n installation can later call approved private endpoints when it replaces a real manual step. A second workflow engine is optional.
 
