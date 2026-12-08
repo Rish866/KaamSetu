@@ -37,6 +37,8 @@ test('admin adds a lead, the worker prepares an introduction draft, and the admi
   await expect(page.getByText('Marked as sent. Follow-up is scheduled.')).toBeVisible();
   await btn(page, 'Email & CRM').click();
   await expect(page.getByText('Sending off', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Connect Zoho Mail', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeDisabled();
   await page.getByRole('textbox', { name: 'Find a contact', exact: true }).fill(leadEmail);
   await card(page, company, 'Show history').getByRole('button', { name: 'Show history', exact: true }).click();
   const contact = card(page, company, 'Hide history');
