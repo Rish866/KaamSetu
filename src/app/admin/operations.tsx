@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { AppShell } from '../../components/AppShell';
+import { EmployerComms } from '../../components/EmployerComms';
 import { EmployerSourcing } from '../../components/EmployerSourcing';
 import { Banner, Chips, Field, Row, SectionHead, StateView, unwrap, useLoad } from '../../components/kit';
 import { Card, Metric, Pill, PrimaryButton } from '../../components/ui';
@@ -19,7 +20,7 @@ type State = { paused: boolean; today: string; agents: { key: string; name: stri
     metrics: { kind: string; name: string; units: number; rupees: number }[] };
   leads: Lead[]; tasks: Task[]; events: { at: string; action: string; subject: string }[] };
 
-const statuses = ['new', 'contacted', 'replied', 'onboarded', 'opted-out'];
+const statuses = ['new', 'contacted', 'replied', 'onboarded', 'bounced', 'opted-out'];
 const languages = [{ id: 'en', label: 'English' }, { id: 'hi', label: 'Hindi' }, { id: 'hinglish', label: 'Hinglish' }];
 const metricKinds = [{ id: 'marketing', label: 'Marketing' }, { id: 'API', label: 'API usage' }, { id: 'expense', label: 'Expense' }];
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -47,7 +48,7 @@ export default function OperationsScreen() {
             <PrimaryButton label={s.paused ? 'Resume operations' : 'Emergency pause'} variant={s.paused ? 'primary' : 'secondary'} icon={s.paused ? 'play' : 'pause'}
               onPress={() => act({ action: 'pause', mode: s.paused ? 'resume' : 'pause' }, s.paused ? 'Operations resumed.' : 'Operations paused. Nothing new is prepared until you resume.')} />
             <PrimaryButton label={ops.refreshing ? 'Refreshing…' : 'Refresh'} variant="ghost" icon="refresh" onPress={ops.reload} /></Row>
-          <Text style={styles.muted}>The worker prepares the daily report, follow-up drafts, agent packets and videos every 15 minutes. Drafts are never sent automatically: copy an approved draft into your own email.</Text>
+          <Text style={styles.muted}>The worker prepares the daily report, follow-up drafts, agent packets and videos every 15 minutes. Only drafts you approve are emailed, through your Zoho Mail, within the daily limit set in Email & CRM.</Text>
         </Card>
         <View style={styles.metrics}>
           <Metric label="Waiting for your review" value={`${count('review')}`} icon="checkmark-done-outline" />
@@ -56,10 +57,11 @@ export default function OperationsScreen() {
           <Metric label="Employer leads" value={`${s.leads.length}`} icon="business-outline" />
           <Metric label="Failed" value={`${count('failed')}`} icon="alert-circle-outline" />
         </View>
-        <Chips options={[['review', 'Review'], ['sourcing', 'Sourcing'], ['leads', 'Leads'], ['new', 'New work'], ['records', 'Costs & activity']].map(([id, label]) => ({ id, label }))} selected={[section]} onToggle={setSection} />
+        <Chips options={[['review', 'Review'], ['sourcing', 'Sourcing'], ['leads', 'Leads'], ['email', 'Email & CRM'], ['new', 'New work'], ['records', 'Costs & activity']].map(([id, label]) => ({ id, label }))} selected={[section]} onToggle={setSection} />
         {section === 'review' && <Review tasks={s.tasks} paused={s.paused} act={act} onError={(text) => setMsg({ tone: 'error', text })} />}
         {section === 'leads' && <Leads leads={s.leads} today={s.today} act={act} />}
         {section === 'sourcing' && <EmployerSourcing today={s.today} paused={s.paused} onDraftPrepared={ops.reload} />}
+        {section === 'email' && <EmployerComms leads={s.leads} onChanged={ops.reload} />}
         {section === 'new' && <NewWork agents={s.agents} today={s.today} act={act} />}
         {section === 'records' && <Records state={s} act={act} />}
       </>}
@@ -93,8 +95,9 @@ function Review({ tasks, paused, act, onError }: { tasks: Task[]; paused: boolea
       <Row><PrimaryButton label="Approve" icon="checkmark" disabled={paused} onPress={() => act({ action: 'review', id: t.id, state: 'approved' }, 'Approved.')} />
         <PrimaryButton label="Withhold" variant="secondary" disabled={paused} onPress={() => act({ action: 'review', id: t.id, state: 'withheld' }, 'Withheld.')} /></Row>
     </Card>)}
-    {approved.length > 0 && <><SectionHead title="Approved drafts" sub="Send these yourself from support@ or your own mailbox, then mark the lead as contacted." />
-      {approved.map((t) => <Card key={t.id} style={{ gap: 8 }}><Draft r={t.result} /></Card>)}</>}
+    {approved.length > 0 && <><SectionHead title="Approved drafts" sub="Zoho sends these within your daily limit once sending is on (Email & CRM). If you send one yourself, mark it as sent so the history and follow-ups stay right." />
+      {approved.map((t) => <Card key={t.id} style={{ gap: 8 }}><Draft r={t.result} />
+        <PrimaryButton label="Mark as sent (I sent it myself)" variant="secondary" icon="checkmark-done" disabled={paused} onPress={() => act({ action: 'mark-sent', id: t.id }, 'Marked as sent. Follow-up is scheduled.')} /></Card>)}</>}
     <SectionHead title="Agent packets" sub="Run the packet in Codex with the named skill, then record what was done." />
     {ready.length === 0 && <Card><Text style={styles.muted}>No packets waiting.</Text></Card>}
     {ready.map((t) => <Card key={t.id} style={{ gap: 8 }}>
@@ -132,7 +135,7 @@ function Leads({ leads, today, act }: { leads: Lead[]; today: string; act: Act }
     <Chips options={[{ id: 'all', label: `All (${leads.length})` }, ...statuses.map((st) => ({ id: st, label: `${labelize(st)} (${leads.filter((l) => l.status === st).length})` }))]} selected={[filter]} onToggle={setFilter} />
     {shown.length === 0 && <Card><Text style={styles.muted}>No leads here yet.</Text></Card>}
     {shown.map((l) => <Card key={l.email} style={{ gap: 8 }}>
-      <Row><Text style={styles.title}>{l.company}</Text><Pill tone={l.status === 'opted-out' ? 'coral' : l.status === 'onboarded' ? 'teal' : 'neutral'}>{labelize(l.status)}</Pill></Row>
+      <Row><Text style={styles.title}>{l.company}</Text><Pill tone={l.status === 'opted-out' || l.status === 'bounced' ? 'coral' : l.status === 'onboarded' ? 'teal' : 'neutral'}>{labelize(l.status)}</Pill></Row>
       <Text style={styles.muted}>{l.role} · {l.location} · {l.email} · seen {l.observed}{l.next_followup ? ` · follow up ${l.next_followup}` : ''}</Text>
       <Text style={styles.link} onPress={() => Linking.openURL(l.source)}>{l.source}</Text>
       {l.status !== 'opted-out' && <>

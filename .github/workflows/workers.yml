@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: all | resumes | privacy | alerts | email | hiring | ops | sourcing
+        description: all | resumes | privacy | alerts | email | hiring | ops | sourcing | mail
         default: all
 
 permissions:
@@ -73,4 +73,11 @@ jobs:
           EMAIL_API_KEY: ${{ secrets.RESEND_API_KEY }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM || 'KaamSetu <no-reply@send.getkaamsetu.in>' }}
           SITE_URL: https://www.getkaamsetu.in
+          # Employer email through the founder's Zoho account (scripts/workers/mail.mjs). Skipped while these are unset.
+          ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
+          ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+          ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
+          ZOHO_ACCOUNT_ID: ${{ secrets.ZOHO_ACCOUNT_ID }}
+          ZOHO_FROM: ${{ vars.ZOHO_FROM }}
+          ZOHO_DC: ${{ vars.ZOHO_DC || 'in' }}
         run: node --experimental-strip-types scripts/workers/run.mjs --task "${{ inputs.task || 'all' }}"

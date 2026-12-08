@@ -32,6 +32,16 @@ test('admin adds a lead, the worker prepares an introduction draft, and the admi
   await card(page, `To: ${leadEmail}`, 'Approve').getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByText('Approved.')).toBeVisible();
   await expect(page.getByText('Approved drafts')).toBeVisible();
+  // Sent by hand: the history records it and the follow-up is scheduled.
+  await card(page, `To: ${leadEmail}`, 'Mark as sent (I sent it myself)').getByRole('button', { name: 'Mark as sent (I sent it myself)', exact: true }).click();
+  await expect(page.getByText('Marked as sent. Follow-up is scheduled.')).toBeVisible();
+  await btn(page, 'Email & CRM').click();
+  await expect(page.getByText('Sending off', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('textbox', { name: 'Find a contact', exact: true }).fill(leadEmail);
+  await card(page, company, 'Show history').getByRole('button', { name: 'Show history', exact: true }).click();
+  const contact = card(page, company, 'Hide history');
+  await expect(contact.getByText('Sent', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(contact.getByText('Approved', { exact: true })).toBeVisible();
   // Emergency pause blocks approvals until resumed.
   await btn(page, 'Emergency pause').click();
   await expect(page.getByText(/Operations paused/)).toBeVisible();
