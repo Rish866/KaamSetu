@@ -9,7 +9,7 @@ import { Card, Metric, Pill, PrimaryButton } from './ui';
 // Admin → Business Operations → Email & CRM (migration 202612100001). Sending happens only for drafts the founder
 // approved, through the founder's Zoho Mail account, within the daily limit; replies, bounces and opt-outs stop follow-ups.
 type MailState = { sending_enabled: boolean; auto_followups: boolean; daily_limit: number; followup_days: number; max_followups: number;
-  last_sync: string | null; last_sync_error: string | null; sent_today: number; waiting_to_send: number; replies_7d: number; bounces_7d: number };
+  last_sync: string | null; last_sync_error: string | null; connected_from: string | null; connected_at: string | null; sent_today: number; waiting_to_send: number; replies_7d: number; bounces_7d: number };
 type Lead = { email: string; company: string; role: string; status: string; next_followup: string | null };
 type Event = { at: string; kind: string; detail: string | null };
 const kindLabel: Record<string, string> = { created: 'Added', status: 'Status', drafted: 'Draft ready', approved: 'Approved', withheld: 'Withheld',
@@ -50,7 +50,10 @@ export function EmployerComms({ leads, onChanged }: { leads: Lead[]; onChanged: 
           <Row><Pill tone={m.sending_enabled ? 'teal' : 'neutral'}>{m.sending_enabled ? 'Sending on' : 'Sending off'}</Pill>
             <Pill tone={m.last_sync_error ? 'coral' : m.last_sync ? 'teal' : 'neutral'}>{m.last_sync_error ? 'Inbox sync problem' : m.last_sync ? `Inbox checked ${timeAgo(m.last_sync)}` : 'Inbox not connected yet'}</Pill></Row>
           {m.last_sync_error && <Text style={styles.error}>{m.last_sync_error}</Text>}
-          {!m.last_sync && !m.last_sync_error && <Text style={styles.muted}>The Zoho connection is set up once by the owner (docs/ZOHO_MAIL_SETUP.md). Until then, send approved drafts yourself and use “Mark as sent” and “Log reply”.</Text>}
+          {m.connected_from ? <Row><Text style={styles.muted}>Connected: {m.connected_from}{m.connected_at ? ` (since ${new Date(m.connected_at).toLocaleDateString('en-IN')})` : ''}</Text>
+            <PrimaryButton label="Disconnect Zoho" variant="ghost" onPress={async () => { const { error } = await supabase.rpc('ops_mail_disconnect');
+              setMsg(error ? { tone: 'error', text: friendlyError(error) } : { tone: 'success', text: 'Zoho disconnected. Sending is off.' }); await mail.reload(); }} /></Row>
+            : <ConnectZoho onDone={async (text) => { setMsg({ tone: 'success', text }); await mail.reload(); }} onError={(text) => setMsg({ tone: 'error', text })} />}
           <Row><Field label="Emails per day (1-50)" value={form.daily_limit} onChangeText={(v) => setForm({ ...form, daily_limit: v })} keyboardType="number-pad" />
             <Field label="Days before a follow-up (2-21)" value={form.followup_days} onChangeText={(v) => setForm({ ...form, followup_days: v })} keyboardType="number-pad" />
             <Field label="Follow-ups per contact (0-3)" value={form.max_followups} onChangeText={(v) => setForm({ ...form, max_followups: v })} keyboardType="number-pad" /></Row>
@@ -75,6 +78,38 @@ export function EmployerComms({ leads, onChanged }: { leads: Lead[]; onChanged: 
   </>;
 }
 
+const SCOPE = 'ZohoMail.messages.CREATE,ZohoMail.messages.READ,ZohoMail.accounts.READ';
+
+function ConnectZoho({ onDone, onError }: { onDone: (t: string) => Promise<void>; onError: (t: string) => void }) {
+  const [f, setF] = useState({ client_id: '', client_secret: '', code: '', from: '', dc: 'in' });
+  const [busy, setBusy] = useState(false);
+  async function connect() {
+    setBusy(true);
+    const { data, error } = await supabase.functions.invoke('zoho-connect', { body: f });
+    setBusy(false);
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      const body = ctx && typeof ctx.json === 'function' ? await ctx.json().catch(() => null) : null;
+      return onError((body as { error?: string } | null)?.error ?? 'Could not connect to Zoho. Generate a new code and try again.');
+    }
+    setF({ client_id: '', client_secret: '', code: '', from: '', dc: f.dc });
+    await onDone(`Zoho Mail connected (${(data as { from?: string } | null)?.from ?? f.from}). The inbox is checked within 15 minutes; then press Start sending.`);
+  }
+  return <View style={{ gap: 8 }}>
+    <Text style={styles.title}>Connect Zoho Mail</Text>
+    <Text style={styles.muted}>1. Open api-console.zoho.in → Self Client. Copy the Client ID and Client Secret.{'\n'}2. Generate Code → Scope:</Text>
+    <Text selectable style={styles.code}>{SCOPE}</Text>
+    <Text style={styles.muted}>Time: 10 minutes, Description: KaamSetu mail worker → Create → copy the code.{'\n'}3. Paste everything below and press Connect within 10 minutes.</Text>
+    <Row><Field label="Client ID" value={f.client_id} onChangeText={(client_id) => setF({ ...f, client_id })} autoCapitalize="none" autoCorrect={false} />
+      <Field label="Client Secret" value={f.client_secret} onChangeText={(client_secret) => setF({ ...f, client_secret })} autoCapitalize="none" autoCorrect={false} secureTextEntry /></Row>
+    <Row><Field label="Code (from Generate Code)" value={f.code} onChangeText={(code) => setF({ ...f, code })} autoCapitalize="none" autoCorrect={false} secureTextEntry />
+      <Field label="Send from (your Zoho email)" value={f.from} onChangeText={(from) => setF({ ...f, from })} autoCapitalize="none" keyboardType="email-address" placeholder="rishabh@getkaamsetu.in" /></Row>
+    <Chips label="Zoho region (where you sign in)" options={[{ id: 'in', label: 'zoho.in (India)' }, { id: 'com', label: 'zoho.com' }, { id: 'eu', label: 'zoho.eu' }]} selected={[f.dc]} onToggle={(dc) => setF({ ...f, dc })} />
+    <PrimaryButton label={busy ? 'Connecting…' : 'Connect'} icon="link-outline" disabled={busy || !f.client_id.trim() || !f.client_secret.trim() || !f.code.trim() || !f.from.trim()} onPress={connect} />
+    <Text style={styles.muted}>The secret and code go only to the KaamSetu server, which talks to Zoho. They are not shown again.</Text>
+  </View>;
+}
+
 function History({ lead, act }: { lead: Lead; act: (b: Record<string, unknown>, ok: string) => Promise<boolean> }) {
   const h = useLoad(async () => unwrap(await supabase.rpc('ops_lead_history', { p_email: lead.email })) as unknown as Event[], [lead.email, lead.status]);
   const [note, setNote] = useState(''); const [reply, setReply] = useState('');
@@ -93,5 +128,6 @@ function History({ lead, act }: { lead: Lead; act: (b: Record<string, unknown>, 
 
 const styles = StyleSheet.create({
   metrics: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' }, title: { color: colors.ink, fontSize: 16, fontWeight: '900' },
-  muted: { color: colors.inkSoft, fontSize: 14, lineHeight: 20, flexShrink: 1 }, error: { color: colors.danger, fontSize: 14, fontWeight: '700' },
+  muted: { color: colors.inkSoft, fontSize: 14, lineHeight: 20, flexShrink: 1 },
+  code: { color: colors.ink, fontSize: 13, fontFamily: 'monospace', backgroundColor: '#F2F4F8', padding: 8, borderRadius: 8 }, error: { color: colors.danger, fontSize: 14, fontWeight: '700' },
 });

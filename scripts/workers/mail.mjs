@@ -3,8 +3,9 @@
 //      (or bounce notices about them), and records reply / bounce / opt-out in the CRM. Nothing else is stored.
 //   2. Sending: sends drafts the founder approved, within the daily limit set in Admin → Business Operations.
 //      Addresses whose domain has no mail server are treated as bounced without sending.
-// Needs GitHub secrets ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN, ZOHO_ACCOUNT_ID and ZOHO_FROM
-// (Zoho API Console "Self Client", scopes ZohoMail.messages.CREATE,ZohoMail.messages.READ). Without them it does nothing.
+// The connection is made in Admin → Email & CRM → "Connect Zoho Mail" (stored in the database, read here with the
+// service-only ops_mail_credentials). GitHub secrets ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN,
+// ZOHO_ACCOUNT_ID and ZOHO_FROM are a fallback. Without either it does nothing.
 // Logs counts only, never addresses or message text.
 import { promises as dns } from 'node:dns';
 
@@ -47,7 +48,8 @@ export async function hasMailServer(email, resolve = dns.resolveMx) {
 }
 
 export async function runMail(db, bump, { env = process.env, fetcher = fetch, resolveMx = dns.resolveMx } = {}) {
-  const cfg = zohoConfig(env);
+  const saved = await db.rpc('ops_mail_credentials');
+  const cfg = saved.data?.refreshToken ? { ...saved.data, dc: saved.data.dc || 'in' } : zohoConfig(env);
   if (!cfg) { bump('mail_not_configured'); return; }
   const probe = await db.rpc('ops_mail_watchlist');
   if (probe.error?.code === 'PGRST202') { bump('mail_not_migrated'); return; }
