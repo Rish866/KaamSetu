@@ -1,10 +1,14 @@
 # KaamSetu founder dashboard
 
-Open [Founder dashboard](http://127.0.0.1:8790/) on the computer that runs it. On Windows, start it from the repository by running `powershell.exe -NoProfile -File business-ops/start.ps1`. On another operating system, use Node 24 and run `node business-ops/server.mjs`.
+**Use it at [www.getkaamsetu.in](https://www.getkaamsetu.in/login?role=admin) → sign in as admin → Business Operations.**
+It runs in the cloud on the existing services, free: the data lives in Supabase (admin-only, migration
+`202612090001`) and the existing background workers (GitHub Actions, every 15 minutes) prepare the daily report,
+follow-up drafts, agent packets and videos. Your PC can stay off. Nothing is emailed or published automatically:
+every draft and video waits for your approval, and approved drafts are sent by you from your own mailbox.
 
-On this PC, the **KaamSetu Founder Dashboard** task starts it after Windows sign-in. To manage it, open **Start**, search for **Task Scheduler**, open **Task Scheduler Library**, and select **KaamSetu Founder Dashboard**. Choose **Run** to start it, **End** to stop it, or **Disable** to prevent future automatic starts.
-
-The dashboard listens on the local computer. Keep the process running for queue processing and the first daily snapshot after midnight IST. Files and the SQLite database are in `business-ops/.runtime/`. This directory is ignored by Git. For a consistent manual backup, stop the dashboard and publisher, then copy the entire runtime folder to an access-controlled location. Restore the copy with the services stopped. Use the start command to resume from disk.
+The older local version (`node business-ops/server.mjs`, SQLite in `business-ops/.runtime/`) still works for
+offline testing and is what the "Business operations smoke test" workflow exercises. It is not connected to the
+website and holds its own separate data. If you kept leads or drafts in it, enter them again in the website dashboard.
 
 ## Daily use
 
@@ -29,24 +33,18 @@ Keep credentials in a password manager or on your approved private host's secret
 
 ## Runtime and hosting
 
-Windows uses the offline eSpeak NG WebAssembly package when available. Otherwise it uses an installed Microsoft voice for the selected language. Review Hinglish pronunciation before publishing. FFmpeg, ffprobe and a Devanagari font are required for the full pipeline. On Linux install FFmpeg, eSpeak NG and DejaVu / Noto fonts. Set overrides with `KAAMSETU_FFMPEG`, `KAAMSETU_FFPROBE`, `KAAMSETU_ESPEAK` or `KAAMSETU_ESPEAK_WASM`. On this PC the launcher picks up the binaries and speech package from `%LOCALAPPDATA%\KaamSetuOpsMedia`.
+* **Cloud (what the website uses):** Supabase tables in the private schema, reachable only through `ops_state` and
+  `ops_action`, which refuse everyone except platform admins. The worker task `ops` (scripts/workers/run.mjs) calls
+  `ops_tick`; when a video is queued, the workflow installs FFmpeg, eSpeak NG and fonts, renders it and stores the
+  files in the private `ops-media` bucket (opened from the dashboard with 5-minute links). Emergency pause stops all
+  of it. Free-plan limits: GitHub may delay scheduled runs, and a Supabase Free project pauses after a week with no
+  activity (the 15-minute workers keep it active).
+* **Local (testing only): Windows uses the offline eSpeak NG WebAssembly package when available, otherwise an installed Microsoft voice. Review Hinglish pronunciation before publishing. Overrides: `KAAMSETU_FFMPEG`, `KAAMSETU_FFPROBE`, `KAAMSETU_ESPEAK`, `KAAMSETU_ESPEAK_WASM`.
 
-GitHub Actions runs tests with a disposable CRM. A private long-running Node host with a persistent disk is the next cloud step. Keep the service on loopback behind a private, authenticated access layer. GitHub Pages is static and this backend requires a persistent writable disk. An n8n installation can later call approved private endpoints when it replaces a real manual step. A second workflow engine is optional.
-
-For a production Supabase or admin issue, open [GitHub Actions](https://github.com/Rish866/KaamSetu/actions) and review **Production database**. Then open [KaamSetu](https://www.getkaamsetu.in/) and sign in, select **Admin**, and verify your account. The dashboard here has a separate runtime and does not grant production roles.
+For a production Supabase or admin issue, open [GitHub Actions](https://github.com/Rish866/KaamSetu/actions) and review **Production database** and **Background workers**.
 
 ## Connect the admin website
 
-1. On a private Node host, run `node business-ops/server.mjs` with `KAAMSETU_OPS_MODE=integrated`, `KAAMSETU_OPS_SITE_ORIGIN=https://www.getkaamsetu.in`, `KAAMSETU_OPS_SUPABASE_URL` set to the existing project origin and `KAAMSETU_OPS_SUPABASE_PUBLIC_KEY` set to its publishable key. Set `KAAMSETU_OPS_DATA` to a private persistent directory. Integrated mode verifies an active admin against Supabase on every API and media request.
-2. Route `/ops-service/*` on the same HTTPS website to port 8790 on that host. Strip `/ops-service` when forwarding and preserve the original Host, Authorization, Origin and methods. Keep these responses out of proxy caches. GitHub Pages can continue to serve the website through this proxy. The operations server itself stays on loopback.
-3. To move the local records, pause the local queue and wait for active tasks to finish. Run `node business-ops/snapshot.mjs PRIVATE_NEW_FOLDER`, upload that folder to the private host, and use it as `KAAMSETU_OPS_DATA`. Confirm lead, draft and video counts before resuming on one host. Keep the snapshot outside Git and public web folders.
-4. Once staging works and the founder approves production, open the [repository](https://github.com/Rish866/KaamSetu), select **Settings → Secrets and variables → Actions → Variables → New repository variable**. Enter `EXPO_PUBLIC_OPERATIONS_ENABLED` with value `true`. After the approved website deployment, use **Admin sign in → Business Operations**. Leave the variable unset or false until the proxy is configured.
-5. Verify that the founder’s account can enter **Admin** with its existing credentials. Check one existing draft and download one video. Confirm a candidate or employer account is redirected from `/admin/operations` and receives a denial when calling the operations API directly.
-
-### Cloudflare routing and cutover
-
-1. Prepare the persistent Node host and test integrated mode using a disposable data directory first. Keep Node bound to `127.0.0.1:8790` and have the host restart it after a reboot. The operating system needs a writable persistent disk and an always-on host for scheduled jobs.
-2. Back up the GoDaddy zone and review the staged Cloudflare records against it. At initial nameserver cutover, use DNS-only for the existing GitHub Pages addresses, `www` and `_domainconnect`. Keep the Resend CNAME records DNS-only. Verify the website, TLS, and Zoho and Resend records after cutover before enabling the `www` proxy. GoDaddy remains the domain registrar.
-3. Create a Cloudflare Access self-hosted application for `ops-origin.getkaamsetu.in` with one **Service Auth** policy allowing only the dedicated service token. Create a managed tunnel from the Node host. Set its published hostname to that Access-protected hostname, forwarding to `http://127.0.0.1:8790`. In the tunnel origin settings, set the HTTP Host Header to `www.getkaamsetu.in` and verify the Access JWT for this application. Verify the origin rejects requests missing the service token before transferring real records. [Origin settings](https://developers.cloudflare.com/tunnel/reference/origin-parameters/) · [Service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
-4. Set the Worker secrets `OPS_ACCESS_CLIENT_ID` and `OPS_ACCESS_CLIENT_SECRET` through Cloudflare. Deploy the configuration in `business-ops/wrangler.toml` once the DNS zone is active, `www` is proxied with valid TLS to GitHub Pages, and the private origin passes its checks. The route is `www.getkaamsetu.in/ops-service/*` only. The Worker has public preview URLs disabled. Add a cache-bypass rule for the operations origin. [Worker routes](https://developers.cloudflare.com/workers/configuration/routing/routes/)
-5. Compare public website and candidate and employer smoke results before and after enabling the proxy for `www`. Check `/ops-service/api/state` returns unauthorized without a session, forbidden with a candidate or employer session, and succeeds with an active admin session. Enable the Admin feature flag after these checks pass. For a routing rollback, disable the flag and remove the Worker route. Set `www` back to DNS-only if the public site has a proxy issue. Restore the former GoDaddy nameservers if the zone migration itself must be rolled back.
+Nothing to connect: the dashboard is a normal admin screen of the website. No separate server, no Cloudflare Worker,
+no DNS or nameserver change. The Cloudflare zone created during the earlier attempt is not used by this setup (GoDaddy
+still serves DNS); it remains available for the security-header work in docs/CLOUDFLARE_HEADERS.md.

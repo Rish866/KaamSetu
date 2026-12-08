@@ -47,4 +47,23 @@
 - Added `getkaamsetu.in` to the signed-in Cloudflare account on the Free plan and stopped at DNS review. GoDaddy remains authoritative, and the public homepage returned HTTP 200 after staging.
 - The Cloudflare scan found the GitHub Pages address records and Zoho mail exchange records. GoDaddy public DNS also confirms apex SPF, Zoho domain verification, DMARC and `zmail._domainkey` DKIM. Compare the complete GoDaddy record list against the staged zone before switching nameservers, including any additional verification records and subdomains. Review the proxy status of every imported record to preserve current routing.
 - Exported the GoDaddy zone to `Downloads/getkaamsetu.in.txt`. Compared its inventory with all 14 initially scanned records in Cloudflare, including the four GitHub Pages addresses, `www`, Zoho MX, SPF and DKIM. The founder imported the six missing Resend and site-verification records from `Downloads/getkaamsetu-cloudflare-six-records.zone`. Cloudflare now shows 20 records. The registrar-managed SOA and nameservers are excluded. The public homepage still returned HTTP 200 and GoDaddy remained authoritative after the import.
-- Added a Worker confined to `/ops-service/*` and local tests for route isolation, forwarding the admin session, preventing caching and failing closed without a private origin. The Worker and private origin are pending deployment. The GoDaddy nameservers have not been changed.
+- A Worker confined to `/ops-service/*` was prototyped and then dropped (see below). The GoDaddy nameservers have not been changed.
+
+## Cloud hosting on Supabase + GitHub Actions, 9 December 2026
+
+The founder chose the card-free option: no PC server, no Oracle, no Cloudflare Worker. The local "live karo" edits
+(including an unpushed `202612080001_founder_operations.sql`) never reached GitHub; that work was rebuilt on this branch.
+**Discard the unpushed local migration file** so it is never applied.
+
+- Migration `202612090001_founder_operations.sql`: private tables for controls, agents, tasks, leads, records and
+  events; admin-only `ops_state` / `ops_action` with the local server's validation rules; service-only `ops_tick`,
+  `ops_video_claim`, `ops_video_finish`, `ops_video_pending`; private `ops-media` bucket readable by admins only.
+- Admin → Business Operations is now a native screen of the website and apps (`src/app/admin/operations.tsx`), not
+  an iframe. The `EXPO_PUBLIC_OPERATIONS_ENABLED` flag, `/ops-service/` route, `frame-src 'self'` and the Cloudflare
+  Worker files are removed.
+- Worker task `ops` in `scripts/workers/run.mjs` (runs with the existing 15-minute background workers). FFmpeg is
+  installed only when a video is waiting. Nothing is sent or published automatically.
+- Tests: `tests/db/operations.test.mjs` (access control, validation, opt-out persistence, follow-up drafts, pause,
+  retries, video leases, media privacy) and `e2e/live/operations.spec.ts` (real UI on the local stack).
+- Release order: apply the migration with `Production database` → `apply` (backup included), then merge.
+  The local SQLite dashboard remains for offline testing only and holds separate data.
