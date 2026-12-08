@@ -59,7 +59,7 @@ export default function OperationsScreen() {
         <Chips options={[['review', 'Review'], ['sourcing', 'Sourcing'], ['leads', 'Leads'], ['new', 'New work'], ['records', 'Costs & activity']].map(([id, label]) => ({ id, label }))} selected={[section]} onToggle={setSection} />
         {section === 'review' && <Review tasks={s.tasks} paused={s.paused} act={act} onError={(text) => setMsg({ tone: 'error', text })} />}
         {section === 'leads' && <Leads leads={s.leads} today={s.today} act={act} />}
-        {section === 'sourcing' && <EmployerSourcing today={s.today} paused={s.paused} />}
+        {section === 'sourcing' && <EmployerSourcing today={s.today} paused={s.paused} onDraftPrepared={ops.reload} />}
         {section === 'new' && <NewWork agents={s.agents} today={s.today} act={act} />}
         {section === 'records' && <Records state={s} act={act} />}
       </>}

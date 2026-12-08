@@ -17,7 +17,7 @@ const providers = [{id: 'greenhouse', label: 'Greenhouse'}, {id: 'lever', label:
 const filters = [{id: 'fresh', label: 'Last 30 days'}, {id: 'undated', label: 'Date unverified'}, {id: 'inactive', label: 'Other openings'}, {id: 'feeds', label: 'Manage feeds'}];
 const newFeed = {provider: 'greenhouse', slug: '', company: '', careers_url: ''};
 
-export function EmployerSourcing({ today, paused }: {today: string; paused: boolean}) {
+export function EmployerSourcing({ today, paused, onDraftPrepared }: {today: string; paused: boolean; onDraftPrepared: () => Promise<void>}) {
   const sourcing = useLoad(async () => unwrap(await supabase.rpc('ops_sourcing_state')) as unknown as SourcingState, []);
   const [tab, setTab] = useState('fresh');
   const [busy, setBusy] = useState(false);
@@ -29,6 +29,7 @@ export function EmployerSourcing({ today, paused }: {today: string; paused: bool
     setBusy(true);
     try {
       unwrap(await supabase.rpc('ops_sourcing_action',{p:body}));
+      if (body.action === 'prepare') await onDraftPrepared();
       setMessage({tone:'success',text:success});
       await sourcing.reload();
       return true;
