@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: all | resumes | privacy | alerts | email | hiring | ops
+        description: all | resumes | privacy | alerts | email | hiring | ops | sourcing
         default: all
 
 permissions:

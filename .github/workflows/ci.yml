@@ -27,6 +27,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:unit
+      - run: node --test tests/workers/sourcing.test.mjs
       - name: Migration validation, RLS adversarial tests, workflow and journey tests
         run: npm run test:db
       - name: Generated database types are up to date
