@@ -41,3 +41,10 @@
 - The web app has a role-gated `/admin/operations` route. Integrated service mode validates the same Supabase session and active admin role for API calls, updates and media downloads.
 - A private staging snapshot was verified with four employer leads, four outreach drafts and three video packages. No production transfer has taken place.
 - The website toggle remains disabled until the same-domain proxy and a private persistent host are ready. See [Connect the admin website](business-ops/START_HERE.md#connect-the-admin-website).
+
+## Cloudflare staging
+
+- Added `getkaamsetu.in` to the signed-in Cloudflare account on the Free plan and stopped at DNS review. GoDaddy remains authoritative, and the public homepage returned HTTP 200 after staging.
+- The Cloudflare scan found the GitHub Pages address records and Zoho mail exchange records. GoDaddy public DNS also confirms apex SPF, Zoho domain verification, DMARC and `zmail._domainkey` DKIM. Compare the complete GoDaddy record list against the staged zone before switching nameservers, including any additional verification records and subdomains. Review the proxy status of every imported record to preserve current routing.
+- Exported the GoDaddy zone to `Downloads/getkaamsetu.in.txt`. Compared its inventory with all 14 initially scanned records in Cloudflare, including the four GitHub Pages addresses, `www`, Zoho MX, SPF and DKIM. The founder imported the six missing Resend and site-verification records from `Downloads/getkaamsetu-cloudflare-six-records.zone`. Cloudflare now shows 20 records. The registrar-managed SOA and nameservers are excluded. The public homepage still returned HTTP 200 and GoDaddy remained authoritative after the import.
+- Added a Worker confined to `/ops-service/*` and local tests for route isolation, forwarding the admin session, preventing caching and failing closed without a private origin. The Worker and private origin are pending deployment. The GoDaddy nameservers have not been changed.

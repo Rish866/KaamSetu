@@ -24,6 +24,7 @@ jobs:
       - run: node business-ops/smoke.mjs --video
       - run: node --test business-ops/publish.test.mjs
       - run: node business-ops/integrated.test.mjs
+      - run: node --test business-ops/cloudflare-worker.test.mjs
   admin-web:
     runs-on: ubuntu-latest
     timeout-minutes: 12
