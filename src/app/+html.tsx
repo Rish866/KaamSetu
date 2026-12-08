@@ -18,7 +18,7 @@ const csp = [
   // blob: is required: picked files are read with fetch(blob:...) before upload (caught by the local-stack UI test).
   `connect-src 'self' blob: ${supabaseOrigin} ${wsOrigin}`,
   // Turnstile renders in an iframe from challenges.cloudflare.com (only when a site key is configured).
-  ...(turnstile ? [`frame-src${turnstile}`] : []),
+  `frame-src 'self'${turnstile}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

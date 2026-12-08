@@ -35,3 +35,9 @@
 - [Draft pull request #43](https://github.com/Rish866/KaamSetu/pull/43) covers the operating system. All eight GitHub checks passed on commit `ad967d6`, before the follow-up changes.
 - The live recruitment application is unchanged by this branch. Existing release documentation records a prior 26-step production journey, a successful database restore drill, and remaining legal and operator sign-offs. See [audit](docs/AUDIT.md) and [launch readiness](docs/LAUNCH_READINESS.md).
 - Founder instructions, account setup clicks and local backup/restore are in [Start here](business-ops/START_HERE.md).
+
+## Admin sign-in integration
+
+- The web app has a role-gated `/admin/operations` route. Integrated service mode validates the same Supabase session and active admin role for API calls, updates and media downloads.
+- A private staging snapshot was verified with four employer leads, four outreach drafts and three video packages. No production transfer has taken place.
+- The website toggle remains disabled until the same-domain proxy and a private persistent host are ready. See [Connect the admin website](business-ops/START_HERE.md#connect-the-admin-website).

@@ -4,6 +4,10 @@ on:
     paths:
       - business-ops/**
       - .github/workflows/business-ops.yml
+      - src/app/admin/**
+      - src/app/_layout.tsx
+      - src/app/+html.tsx
+      - src/components/AppShell.tsx
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,3 +23,22 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core fonts-noto-core
       - run: node business-ops/smoke.mjs --video
       - run: node --test business-ops/publish.test.mjs
+      - run: node business-ops/integrated.test.mjs
+  admin-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      EXPO_PUBLIC_OPERATIONS_ENABLED: 'true'
+      EXPO_PUBLIC_SUPABASE_URL: 'https://staging-example.supabase.co'
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build:web
+      - run: node business-ops/integrated-browser.test.mjs

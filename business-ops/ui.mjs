@@ -9,9 +9,29 @@ const button = (text, action) => {
 };
 const link = (label,url) => Object.assign(element('a',label),{href:url});
 let state;
+const embedded = window.parent !== window;
+let token;
+function request(path, options = {}) {
+  const headers = new Headers(options.headers);
+  if (token) headers.set('Authorization', 'Bearer ' + token);
+  return fetch(path, { ...options, headers, redirect: 'error' });
+}
+async function download(path, filename) {
+  try {
+    const response = await request(path);
+    if (!response.ok) throw new Error('Could not open this file with the current session.');
+    const url = URL.createObjectURL(await response.blob());
+    const anchor = link('',url);
+    anchor.download = filename;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url),30000);
+  } catch (error) {
+    by('notice').textContent = error.message;
+  }
+}
 async function act(data) {
   try {
-    const response = await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const response = await request('./api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     const body = await response.json();
     if (!response.ok) throw new Error(body.error);
     by('notice').textContent = 'Saved.';
@@ -52,7 +72,8 @@ function taskCard(card, task) {
   if (task.kind === 'video' && output) {
     line(card,output.resolution + ' · ' + output.duration.toFixed(1) + ' seconds');
     for (const [label,file] of [['Video','video.mp4'],['Thumbnail','thumbnail.jpg'],['Subtitles','subtitles.srt'],['Caption','caption.txt']]) {
-      card.append(link(label,'/media/' + task.id + '/' + file));
+      const path = './media/' + task.id + '/' + file;
+      card.append(embedded ? button(label,()=>download(path,file)) : link(label,path));
     }
     for (const entry of state.publications.filter(entry=>entry.task===task.id)) line(card,entry.channel+' · '+entry.state);
   }
@@ -65,8 +86,16 @@ function taskCard(card, task) {
   if (task.state === 'failed') card.append(button('Retry',()=>act({action:'retry',id:task.id})));
 }
 async function refresh() {
-  const response = await fetch('/api/state');
-  if (!response.ok) throw new Error('Dashboard data is unavailable.');
+  const response = await request('./api/state');
+  if (!response.ok) {
+    if ([401,403].includes(response.status)) {
+      state=undefined;
+      for (const id of ['summary','task-list','calendar','leads','report-list','events','agents']) by(id).replaceChildren();
+      by('pause').disabled=true;
+    }
+    const body=await response.json().catch(()=>null);
+    throw new Error(body?.error || 'Dashboard data is unavailable.');
+  }
   const next = await response.json();
   const first = !state;
   if (first) {
@@ -75,6 +104,7 @@ async function refresh() {
   }
   if (JSON.stringify(next) === JSON.stringify(state)) return;
   state=next;
+  by('pause').disabled=false;
   const {summary,paused,tasks,leads,events,busy}=state;
   const count = value => summary.tasks.find(row=>row.state===value)?.count || 0;
   by('summary').replaceChildren(...[
@@ -130,5 +160,15 @@ async function refresh() {
   cards('events',events,(card,entry)=>line(card,new Date(entry.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST · '+entry.action));
 }
 const update=()=>refresh().catch(error=>{by('notice').textContent=error.message;});
-update();
-setInterval(()=>{if (!document.activeElement?.closest('form')) update();},4000);
+if (embedded) {
+  window.addEventListener('message',event=>{
+    if (event.origin !== window.location.origin || event.source !== window.parent ||
+        event.data?.type !== 'kaamsetu-operations-session' || typeof event.data.token !== 'string') return;
+    token=event.data.token;
+    update();
+  });
+  window.parent.postMessage({type:'kaamsetu-operations-ready'},window.location.origin);
+} else {
+  update();
+}
+setInterval(()=>{if ((!embedded || token) && !document.activeElement?.closest('form')) update();},4000);

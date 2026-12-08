@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Href, Link, router, usePathname } from 'expo-router';
 import React, { PropsWithChildren, useEffect, useState } from 'react';
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../state/AuthContext';
 import { colors, displayFont, gradients } from '../theme';
@@ -25,6 +25,9 @@ const employerNav: NavItem[] = [
   { label: 'Settings', href: '/employer/settings', icon: 'settings-outline' },
 ];
 const adminNav: NavItem[] = [{ label: 'Admin', href: '/admin', icon: 'shield-checkmark-outline' }];
+if (Platform.OS === 'web' && process.env.EXPO_PUBLIC_OPERATIONS_ENABLED === 'true') {
+  adminNav.push({ label: 'Business Operations', href: '/admin/operations', icon: 'grid-outline' });
+}
 
 export function AppShell({ children, title, subtitle, role }: PropsWithChildren<{ title: string; subtitle: string; role: string }>) {
   const pathname = usePathname();

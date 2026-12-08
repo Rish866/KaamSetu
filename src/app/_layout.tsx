@@ -59,6 +59,7 @@ function RootNavigator() {
     </Stack.Protected>
     <Stack.Protected guard={active && Boolean(access?.is_admin)} redirectTo={away}>
       <Stack.Screen name="admin" />
+      <Stack.Screen name="admin/operations" />
     </Stack.Protected>
   </Stack>;
 }

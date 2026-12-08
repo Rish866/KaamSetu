@@ -5,8 +5,10 @@ import { resolve, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { renderVideo } from './video.mjs';
+import { operationsAuth } from './auth.mjs';
 
 const source = fileURLToPath(new URL('.', import.meta.url));
+const auth = operationsAuth();
 const folder = resolve(process.env.KAAMSETU_OPS_DATA || join(source, '.runtime'));
 mkdirSync(folder, { recursive: true });
 const db = new DatabaseSync(join(folder, 'operations.sqlite'), { timeout: 5000 });
@@ -203,21 +205,29 @@ function mutate(body) {
 
 const port = Number(process.env.KAAMSETU_OPS_PORT || 8790);
 const host = '127.0.0.1:' + port;
+const origin = auth?.site.origin || 'http://' + host;
 const assets = { '/': ['index.html','text/html'], '/ui.mjs': ['ui.mjs','text/javascript'], '/style.css': ['style.css','text/css'] };
 const files = { 'video.mp4':'video/mp4', 'thumbnail.jpg':'image/jpeg', 'subtitles.srt':'text/plain', 'caption.txt':'text/plain' };
 
 function send(response, status, body, type = 'application/json') {
   response.writeHead(status, {'Content-Type':type, 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff',
-    'Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
+    'Content-Security-Policy':"default-src 'self'; frame-ancestors " + (auth ? "'self'" : "'none'") + "; base-uri 'none'; form-action 'self'"});
   response.end(body);
 }
 
 createServer(async (request, response) => {
   try {
-    if (request.headers.host !== host || (request.headers.origin && request.headers.origin !== 'http://' + host)) {
+    if (request.headers.host !== (auth?.site.host || host) || (request.headers.origin && request.headers.origin !== origin)) {
       return send(response,403,'Forbidden','text/plain');
     }
     const path = new URL(request.url,'http://' + host).pathname;
+    if (auth && (path.startsWith('/api/') || path.startsWith('/media/'))) {
+      const status = await auth.verify(request.headers.authorization);
+      if (status !== 200) {
+        return send(response,status,JSON.stringify({ error: status === 503
+          ? 'Admin access could not be verified. Try again.' : 'An active KaamSetu admin session is required.' }));
+      }
+    }
     if (request.method === 'GET') {
       if (Object.hasOwn(assets,path)) {
         const [file,type] = assets[path];
@@ -238,7 +248,7 @@ createServer(async (request, response) => {
         if (existsSync(file)) return send(response,200,readFileSync(file),files[match[2]]);
       }
     }
-    if (request.method === 'POST' && path === '/api/action' && request.headers.origin === 'http://' + host &&
+    if (request.method === 'POST' && path === '/api/action' && request.headers.origin === origin &&
         request.headers['content-type'] === 'application/json') {
       let raw = '';
       for await (const chunk of request) {
