@@ -24,7 +24,8 @@ const employerNav: NavItem[] = [
   { label: 'Alerts', href: '/employer/notifications', icon: 'notifications-outline' },
   { label: 'Settings', href: '/employer/settings', icon: 'settings-outline' },
 ];
-const adminNav: NavItem[] = [{ label: 'Admin', href: '/admin', icon: 'shield-checkmark-outline' }];
+// Business Operations is refused by the database for every role except 'admin' (migration 202612090001).
+const adminNav: NavItem[] = [{ label: 'Admin', href: '/admin', icon: 'shield-checkmark-outline' }, { label: 'Business Operations', href: '/admin/operations', icon: 'grid-outline' }];
 
 export function AppShell({ children, title, subtitle, role }: PropsWithChildren<{ title: string; subtitle: string; role: string }>) {
   const pathname = usePathname();

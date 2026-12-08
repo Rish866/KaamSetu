@@ -1,0 +1,69 @@
+# KaamSetu automation progress
+
+## Read-only audit, 8 December 2026
+
+- Started from GitHub main at `602a9ac` in a separate worktree. Preserved the existing UI checkout.
+- The public website returned HTTP 200. The repository contains the Expo website and mobile app, Supabase policies and migrations, worker workflows and existing production checks.
+- Existing records report production candidate/employer/admin journeys, email via Resend, and resume scanning. These are historical results. Recent background worker runs include successes and a startup failure.
+- Ran the existing production database workflow with the read-only `checks` action. Catalog checks for grants, row-level access and private buckets passed. The public API check step also passed. [Run 47909747908](https://github.com/Rish866/KaamSetu/actions/runs/47909747908). The founder's admin sign-in remains unverified.
+- Node 24 and GitHub CLI are available. The GitHub CLI is signed in to the repository owner's account. FFmpeg, ffprobe and eSpeak NG were not on PATH at audit time.
+- Business automation, the founder dashboard, CRM and media production are separate from public recruitment. Legal review and store publication have their own existing checklists.
+
+## Implementation order
+
+1. Build the local founder dashboard and SQLite queue with recovery, approvals and emergency pause.
+2. Add reusable agent work instructions, sourced leads, editable outreach drafts and reporting.
+3. Render and inspect a video package before wiring a publishing provider.
+4. Review the branch. Connect approved accounts and select a private durable host before cloud rollout.
+
+## Delivered in the local pilot
+
+- A separate Node 24 dashboard with a SQLite CRM, durable work queue, retry and recovery, calendar, daily IST snapshots, approval controls, error log and emergency pause.
+- Twelve repo skills and dashboard work packets. A person runs the packet in Codex and marks completion. The worker does not autonomously spend AI credits.
+- Lead records carry a source URL and observation date. CRM duplicates collapse by email, opt-outs survive re-entry, and approval only prepares an outreach draft.
+- The local video pipeline uses original artwork made from typography and shapes, offline voiceover, FFmpeg, subtitles, thumbnails and captions. Output passes resolution, codec and audio checks before review. Installed media tools live in the current user's local app-data directory.
+- YouTube, Instagram and LinkedIn adapters sit behind an approved asset and explicit publish invocation. Live account authorization and provider end-to-end verification are pending. Ambiguous sends remain visible for manual reconciliation.
+- GitHub smoke workflow builds a video from disposable data. The persistent queue and reporting currently run on the local machine. Private cloud hosting, broader lead research, background AI task execution and platform analytics imports remain follow-on work.
+
+## Verification and recovery
+
+- Local smoke passed for CRM deduplication, opt-out persistence, approval, daily report, pause/resume across restart, task completion, cross-origin access and English 1080 × 1920 video with audio.
+- The founder queue generated and checked the English, Hindi and Hinglish interview-tip videos at 1080 × 1920 with audio. All three reached review. The export checks cover media structure. Language quality remains part of editorial approval.
+- Scheduled follow-ups produce one review draft per employer and due date. Local smoke verified draft creation and withholding after an employer reply.
+- Chrome at a 390px viewport loaded the dashboard and agent selector without horizontal overflow. Three simulated API tests covered the YouTube, Instagram and LinkedIn publishing sequences.
+- Four sourced employer leads and four private outreach drafts are in the local dashboard. SNEHA's public careers page still lists its Program Officer opening. [Employer source](https://www.snehamumbai.org/careers/).
+- [Draft pull request #43](https://github.com/Rish866/KaamSetu/pull/43) covers the operating system. All eight GitHub checks passed on commit `ad967d6`, before the follow-up changes.
+- The live recruitment application is unchanged by this branch. Existing release documentation records a prior 26-step production journey, a successful database restore drill, and remaining legal and operator sign-offs. See [audit](docs/AUDIT.md) and [launch readiness](docs/LAUNCH_READINESS.md).
+- Founder instructions, account setup clicks and local backup/restore are in [Start here](business-ops/START_HERE.md).
+
+## Admin sign-in integration
+
+- The web app has a role-gated `/admin/operations` route. Integrated service mode validates the same Supabase session and active admin role for API calls, updates and media downloads.
+- A private staging snapshot was verified with four employer leads, four outreach drafts and three video packages. No production transfer has taken place.
+- The website toggle remains disabled until the same-domain proxy and a private persistent host are ready. See [Connect the admin website](business-ops/START_HERE.md#connect-the-admin-website).
+
+## Cloudflare staging
+
+- Added `getkaamsetu.in` to the signed-in Cloudflare account on the Free plan and stopped at DNS review. GoDaddy remains authoritative, and the public homepage returned HTTP 200 after staging.
+- The Cloudflare scan found the GitHub Pages address records and Zoho mail exchange records. GoDaddy public DNS also confirms apex SPF, Zoho domain verification, DMARC and `zmail._domainkey` DKIM. Compare the complete GoDaddy record list against the staged zone before switching nameservers, including any additional verification records and subdomains. Review the proxy status of every imported record to preserve current routing.
+- Exported the GoDaddy zone to `Downloads/getkaamsetu.in.txt`. Compared its inventory with all 14 initially scanned records in Cloudflare, including the four GitHub Pages addresses, `www`, Zoho MX, SPF and DKIM. The founder imported the six missing Resend and site-verification records from `Downloads/getkaamsetu-cloudflare-six-records.zone`. Cloudflare now shows 20 records. The registrar-managed SOA and nameservers are excluded. The public homepage still returned HTTP 200 and GoDaddy remained authoritative after the import.
+- A Worker confined to `/ops-service/*` was prototyped and then dropped (see below). The GoDaddy nameservers have not been changed.
+
+## Cloud hosting on Supabase + GitHub Actions, 9 December 2026
+
+The founder chose the card-free option: no PC server, no Oracle, no Cloudflare Worker. The local "live karo" edits
+(including an unpushed `202612080001_founder_operations.sql`) never reached GitHub; that work was rebuilt on this branch.
+**Discard the unpushed local migration file** so it is never applied.
+
+- Migration `202612090001_founder_operations.sql`: private tables for controls, agents, tasks, leads, records and
+  events; admin-only `ops_state` / `ops_action` with the local server's validation rules; service-only `ops_tick`,
+  `ops_video_claim`, `ops_video_finish`, `ops_video_pending`; private `ops-media` bucket readable by admins only.
+- Admin → Business Operations is now a native screen of the website and apps (`src/app/admin/operations.tsx`), not
+  an iframe. The `EXPO_PUBLIC_OPERATIONS_ENABLED` flag, `/ops-service/` route, `frame-src 'self'` and the Cloudflare
+  Worker files are removed.
+- Worker task `ops` in `scripts/workers/run.mjs` (runs with the existing 15-minute background workers). FFmpeg is
+  installed only when a video is waiting. Nothing is sent or published automatically.
+- Tests: `tests/db/operations.test.mjs` (access control, validation, opt-out persistence, follow-up drafts, pause,
+  retries, video leases, media privacy) and `e2e/live/operations.spec.ts` (real UI on the local stack).
+- Release order: apply the migration with `Production database` → `apply` (backup included), then merge.
+  The local SQLite dashboard remains for offline testing only and holds separate data.

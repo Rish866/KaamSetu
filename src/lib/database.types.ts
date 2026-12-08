@@ -1141,6 +1141,10 @@ export type Database = {
       my_membership: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       my_profile_completion: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p jsonb) => jsonb */
+      ops_action: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
+      ops_state: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       platform_flags: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_application uuid, p_at timestamp with time zone, p_mode text, p_details text DEFAULT NULL::text) => uuid */

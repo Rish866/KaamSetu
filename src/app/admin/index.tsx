@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { AppShell } from '../components/AppShell';
-import { Banner, Chips, ConfirmDialog, Field, Row, SectionHead, StateView, unwrap, useLoad } from '../components/kit';
-import { AdminLedger } from '../components/HiringLedger';
-import { Card, Metric, Pill, PrimaryButton } from '../components/ui';
-import { openWhenReady } from '../lib/files';
-import { formatSalaryRange, friendlyError, labelize, timeAgo } from '../lib/format';
-import { supabase } from '../lib/supabase';
-import { colors } from '../theme';
+import { AppShell } from '../../components/AppShell';
+import { Banner, Chips, ConfirmDialog, Field, Row, SectionHead, StateView, unwrap, useLoad } from '../../components/kit';
+import { AdminLedger } from '../../components/HiringLedger';
+import { Card, Metric, Pill, PrimaryButton } from '../../components/ui';
+import { openWhenReady } from '../../lib/files';
+import { formatSalaryRange, friendlyError, labelize, timeAgo } from '../../lib/format';
+import { supabase } from '../../lib/supabase';
+import { colors } from '../../theme';
 
 type Dash = Record<string, number> & { roles: string[] };
 const tabDefs: { id: string; label: string; roles: string[] }[] = [

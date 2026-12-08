@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: all | resumes | privacy | alerts | email | hiring
+        description: all | resumes | privacy | alerts | email | hiring | ops
         default: all
 
 permissions:
@@ -56,6 +56,14 @@ jobs:
       - name: ClamAV image
         if: steps.key.outputs.ready == 'true'
         run: docker pull -q clamav/clamav:stable && docker run --rm --entrypoint clamscan clamav/clamav:stable --version
+      - name: Video tools, only when Business Operations has a video waiting
+        if: steps.key.outputs.ready == 'true' && (inputs.task == '' || inputs.task == 'all' || inputs.task == 'ops')
+        run: |
+          n=$(curl -sS -X POST "$SUPABASE_URL/rest/v1/rpc/ops_video_pending" -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H 'Content-Type: application/json' -d '{}' || echo 0)
+          if [[ "$n" =~ ^[1-9][0-9]*$ ]]; then
+            echo "$n video(s) waiting: installing FFmpeg and voices."
+            sudo apt-get update -q && sudo apt-get install -y -q ffmpeg espeak-ng fonts-dejavu-core fonts-noto-core >/dev/null
+          else echo "No videos waiting."; fi
       - name: Run workers
         if: steps.key.outputs.ready == 'true'
         env:

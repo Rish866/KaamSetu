@@ -24,6 +24,13 @@ begin
   if (select count(*) from storage.buckets where id in ('resumes', 'profile-photos', 'company-evidence')) < 3 then
     problems := array_append(problems, 'private buckets missing');
   end if;
+  -- Founder operations media (migration 202612090001) must be private once that migration is recorded.
+  if exists (select 1 from storage.buckets where id = 'ops-media' and public) then
+    problems := array_append(problems, 'bucket ops-media is public');
+  end if;
+  if to_regprocedure('public.ops_tick(integer)') is not null and has_function_privilege('authenticated', 'public.ops_tick(integer)', 'execute') then
+    problems := array_append(problems, 'authenticated can execute worker function public.ops_tick(integer)');
+  end if;
   -- Upload limits (migration 202612010001), only once that migration is recorded.
   if to_regclass('supabase_migrations.schema_migrations') is null or exists (select 1 from supabase_migrations.schema_migrations where version = '202612010001') then
     if not exists (select 1 from storage.buckets where id = 'resumes' and file_size_limit = 5242880
