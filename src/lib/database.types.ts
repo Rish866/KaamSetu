@@ -1140,6 +1140,8 @@ export type Database = {
       /** () => jsonb */
       my_membership: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
+      my_placement_requests: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
       my_profile_completion: { Args: Record<string, unknown>; Returns: unknown };
       /** (p jsonb) => jsonb */
       ops_action: { Args: Record<string, unknown>; Returns: unknown };
@@ -1147,6 +1149,12 @@ export type Database = {
       ops_lead_history: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       ops_mail_state: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p jsonb) => jsonb */
+      ops_placement_action: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_id uuid) => jsonb */
+      ops_placement_history: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
+      ops_placement_state: { Args: Record<string, unknown>; Returns: unknown };
       /** (p jsonb) => jsonb */
       ops_sourcing_action: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
@@ -1169,6 +1177,8 @@ export type Database = {
       request_account_deletion: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       request_data_export: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_id uuid, p_allow boolean) => text */
+      respond_placement: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_interview uuid, p_action text, p_note text DEFAULT NULL::text) => void */
       respond_to_interview: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_invitation uuid, p_accept boolean) => void */
