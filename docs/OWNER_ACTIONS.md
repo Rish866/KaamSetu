@@ -87,3 +87,6 @@ Enrol the LLP in the Apple Developer Program (fee; needs a D-U-N-S number), crea
 
 ## Step 10: pilot
 Physical Android and iPhone devices for smoke tests, 3–5 employers and 20–50 candidates (docs/PILOT.md).
+
+## Step 11: employer email through Zoho
+Follow docs/ZOHO_MAIL_SETUP.md to add the four `ZOHO_*` secrets and the `ZOHO_FROM` variable, then click **Start sending** in Admin → Business Operations → Email & CRM. Only drafts you approve are sent, within your daily limit.
