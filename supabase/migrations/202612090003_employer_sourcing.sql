@@ -46,7 +46,8 @@ begin
   return jsonb_build_object(
     'feeds', coalesce((select jsonb_agg(to_jsonb(f) - 'lease' - 'lease_until' order by f.company) from private.ops_sourcing_feeds f), '[]'),
     'openings', coalesce((select jsonb_agg(to_jsonb(x) order by x.closed_at nulls first, x.posted_on desc nulls last, x.last_seen desc)
-      from (select o.*, f.company, f.active, t.state as draft_state, l.status as lead_status
+      from (select o.*, f.company, f.active, o.last_seen >= now() - interval '48 hours' as recently_checked,
+        t.state as draft_state, l.status as lead_status
         from private.ops_sourcing_openings o join private.ops_sourcing_feeds f on f.id = o.feed_id
         left join private.ops_tasks t on t.id = o.draft_id left join private.ops_leads l on l.email = o.contact_email
         where o.last_seen >= now() - interval '30 days'

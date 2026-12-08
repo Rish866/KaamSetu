@@ -9,7 +9,7 @@ import { Card, Pill, PrimaryButton } from './ui';
 type Feed = {id: string; provider: string; slug: string; company: string; careers_url: string; active: boolean;
   last_success: string | null; last_error: string | null; next_scan: string};
 type Opening = {id: string; company: string; title: string; location: string; source: string; posted_on: string | null;
-  last_seen: string; closed_at: string | null; active: boolean; contact_email: string | null; contact_source: string | null;
+  last_seen: string; closed_at: string | null; active: boolean; recently_checked: boolean; contact_email: string | null; contact_source: string | null;
   draft_id: string | null; draft_state: string | null; lead_status: string | null};
 type SourcingState = {feeds: Feed[]; openings: Opening[]};
 type SourcingAction = (body: Record<string, unknown>, message: string) => Promise<boolean>;
@@ -39,7 +39,7 @@ export function EmployerSourcing({ today, paused }: {today: string; paused: bool
   }
 
   function category(opening: Opening) {
-    if (!opening.active || opening.closed_at || Date.now() - Date.parse(opening.last_seen) > 48 * 3600000) return 'inactive';
+    if (!opening.active || opening.closed_at || !opening.recently_checked) return 'inactive';
     if (!opening.posted_on) return 'undated';
     return opening.posted_on >= earliest && opening.posted_on <= today ? 'fresh' : 'inactive';
   }
