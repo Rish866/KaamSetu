@@ -120,7 +120,7 @@ jobs:
           deno-version: v2.x
       - name: deno check
         working-directory: supabase/functions
-        run: deno check unsubscribe/index.ts _shared/resume-core.ts _shared/email-templates.ts _shared/scanner.ts
+        run: deno check unsubscribe/index.ts zoho-connect/index.ts _shared/zoho-connect-core.ts _shared/resume-core.ts _shared/email-templates.ts _shared/scanner.ts
 
   web:
     name: Web production build, browser, accessibility and responsive tests

@@ -207,12 +207,13 @@ jobs:
         if: inputs.action == 'apply' || inputs.action == 'checks'
         run: node scripts/verify-production.mjs --expect-schema 202612010002 || echo "::warning::Public verification reported failures (expected until the v1.4.0 website is deployed)."
 
-      - name: Deploy the public unsubscribe Edge Function
+      - name: Deploy the Edge Functions (public unsubscribe, admin zoho-connect)
         if: inputs.action == 'functions'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           supabase functions deploy unsubscribe --project-ref "$PROJECT_REF" --no-verify-jwt
+          supabase functions deploy zoho-connect --project-ref "$PROJECT_REF" --no-verify-jwt
           supabase functions list --project-ref "$PROJECT_REF"
 
       - name: Project API keys for probes (masked)
