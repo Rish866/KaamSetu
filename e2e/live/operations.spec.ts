@@ -11,7 +11,7 @@ const leadEmail = `careers-${run}@ops-example.test`;
 
 test('admin adds a lead, the worker prepares an introduction draft, and the admin approves it', async ({ page }) => {
   await signIn(page, 'admin', { email: env.adminEmail }, env.adminPassword); await expectPortal(page, 'admin');
-  await btn(page, 'Business Operations').click();
+  await page.getByRole('link', { name: /Business Operations/ }).first().click();
   await expect(page).toHaveURL(/\/admin\/operations/);
   await expect(page.getByText('Waiting for your review').first()).toBeVisible({ timeout: 20_000 });
   await btn(page, 'Leads').click();
