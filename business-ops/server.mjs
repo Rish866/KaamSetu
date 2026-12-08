@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { resolve, join } from 'node:path';
@@ -64,11 +64,16 @@ async function handle(task) {
   if (task.kind === 'outreach') {
     const lead = get("SELECT * FROM crm WHERE email=? AND status != 'opted-out'", input.email);
     if (!lead) throw new Error('Lead is missing or opted out.');
+    if (input.follow && (lead.status !== 'contacted' || lead.next_followup !== input.follow)) {
+      return { stale: true };
+    }
     return {
       to: lead.email, source: lead.source,
-      subject: 'Free KaamSetu listing for ' + lead.role + ' in ' + lead.location,
-      text: 'Hi ' + lead.company + ' team,\n\nI saw your opening for ' + lead.role + ' in ' + lead.location +
-        '. I’m Rishabh from KaamSetu. Employer accounts and job posts are free during our pilot. If the role is still open, may we prepare a listing from your existing job description for your approval?\n\nIf you prefer no further messages, reply and let me know.\n\nRishabh Katiyar\nKaamSetu | Aarvya Global Ventures LLP'
+      subject: (input.follow ? 'Following up on your ' : 'Free KaamSetu listing for ') + lead.role + ' opening in ' + lead.location,
+      text: 'Hi ' + lead.company + ' team,\n\n' + (input.follow
+        ? 'I’m following up about your ' + lead.role + ' opening in ' + lead.location + '. If it’s still active, we can prepare a free KaamSetu listing and share a preview for your approval.'
+        : 'I saw your opening for ' + lead.role + ' in ' + lead.location + '. I’m Rishabh from KaamSetu. Employer accounts and job posts are free during our pilot. If the role is still open, may we prepare a listing from your existing job description for your approval?') +
+        '\n\nIf you prefer no further messages, reply and let me know.\n\nRishabh Katiyar\nKaamSetu | Aarvya Global Ventures LLP'
     };
   }
   const agent = agents[input.agent];
@@ -82,6 +87,10 @@ async function tick() {
   busy = true;
   try {
     enqueue('report', { date: day() }, 'report-' + day());
+    for (const lead of all("SELECT email,next_followup FROM crm WHERE status='contacted' AND next_followup <= ?",day())) {
+      const key = createHash('sha256').update(lead.email + '\n' + lead.next_followup).digest('hex');
+      enqueue('outreach', {email:lead.email,follow:lead.next_followup},'follow-up-' + key);
+    }
     const now = Date.now();
     run("UPDATE tasks SET state='failed', error='Worker lease expired after final attempt' WHERE state='running' AND lease < ? AND attempts >= 3", now);
     const task = get("UPDATE tasks SET state='running', lease=?, attempts=attempts+1 WHERE id=(SELECT id FROM tasks WHERE attempts < 3 AND ((state='queued' AND ready <= ?) OR (state='running' AND lease < ?)) ORDER BY ready,created LIMIT 1) RETURNING *", now + 900000, now, now);
@@ -89,7 +98,7 @@ async function tick() {
     event('started', task.id);
     try {
       const result = await handle(task);
-      const state = ['outreach','video'].includes(task.kind) ? 'review' : task.kind === 'agent' ? 'ready' : 'completed';
+      const state = result.stale ? 'withheld' : ['outreach','video'].includes(task.kind) ? 'review' : task.kind === 'agent' ? 'ready' : 'completed';
       run('UPDATE tasks SET state=?, result=?, error=NULL WHERE id=? AND lease=?', state, JSON.stringify(result), task.id, task.lease);
       event(state, task.id);
     } catch (error) {
@@ -138,6 +147,7 @@ function mutate(body) {
       const email = field(body.email).toLowerCase();
       const follow = body.status !== 'opted-out' && body.follow ? calendarDate(body.follow) : null;
       run("UPDATE crm SET status=?,next_followup=? WHERE email=? AND status!='opted-out'", body.status, follow, email);
+      run("UPDATE tasks SET state='withheld' WHERE kind='outreach' AND state IN ('queued','review','approved') AND json_extract(payload,'$.email')=? AND json_extract(payload,'$.follow') IS NOT NULL AND (? != 'contacted' OR json_extract(payload,'$.follow') IS NOT ?)",email,body.status,follow);
       if (body.status === 'opted-out') {
         run("UPDATE tasks SET state='withheld' WHERE kind='outreach' AND state IN ('queued','review','approved') AND json_extract(payload,'$.email')=?", email);
       }

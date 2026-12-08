@@ -54,6 +54,17 @@ try {
   await action(draft);
   await action({...draft,email:'TEAM@example.com'});
   assert.equal((await state()).leads.length,1);
+  await action({action:'lead-status',email:draft.email,status:'contacted',follow:today});
+  const cutoff=Date.now()+15000;
+  let follow;
+  while (!follow && Date.now()<cutoff) {
+    follow=(await state()).tasks.find(task=>task.id.startsWith('follow-up-'));
+    if (!follow) await delay(500);
+  }
+  assert.ok(follow,'Due follow-up has a queued draft');
+  assert.match((await wait(follow.id,'review')).result,/Following up/);
+  await action({action:'lead-status',email:draft.email,status:'replied'});
+  await wait(follow.id,'withheld');
   const email=await action({action:'outreach',email:draft.email});
   const pending=await wait(email,'review');
   assert.match(pending.result,/Navi Mumbai/);

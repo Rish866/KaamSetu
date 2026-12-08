@@ -2,11 +2,13 @@
 
 Open [Founder dashboard](http://127.0.0.1:8790/) on the computer that runs it. On Windows, start it from the repository by running `powershell.exe -NoProfile -File business-ops/start.ps1`. On another operating system, use Node 24 and run `node business-ops/server.mjs`.
 
+On this PC, the **KaamSetu Founder Dashboard** task starts it after Windows sign-in. To manage it, open **Start**, search for **Task Scheduler**, open **Task Scheduler Library**, and select **KaamSetu Founder Dashboard**. Choose **Run** to start it, **End** to stop it, or **Disable** to prevent future automatic starts.
+
 The dashboard listens on the local computer. Keep the process running for queue processing and the first daily snapshot after midnight IST. Files and the SQLite database are in `business-ops/.runtime/`. This directory is ignored by Git. For a consistent manual backup, stop the dashboard and publisher, then copy the entire runtime folder to an access-controlled location. Restore the copy with the services stopped. Use the start command to resume from disk.
 
 ## Daily use
 
-- **Employer CRM.** Enter a recent opening from the employer's careers page or verified public listing. Save the source URL and date checked. Select **Draft email** for an English partnership email. Set a follow-up date only when appropriate. Recording an opt-out keeps the suppression in place and withdraws related drafts.
+- **Employer CRM.** Enter a recent opening from the employer's careers page or verified public listing. Save the source URL and date checked. Select **Draft email** for an English partnership email. Set the contact to **contacted** and choose a follow-up date after an authorized message. The worker prepares one draft for that date and leaves it for review. Moving the date or marking a reply withdraws the old follow-up draft. Recording an opt-out keeps the suppression in place and withdraws related drafts.
 - **Agent tasks.** Select a specialty and enter a brief and due date. The dashboard prepares a work packet. Run the named repository skill in Codex, then record the reviewed result in the dashboard. The local queue prepares the packet. Actual AI work uses your Codex session.
 - **Topics.** Use the Market Research skill to check fresh primary sources and record dates and URLs. Use the Content skill to draft all three language versions. Start with the scripts in [starter-content.md](starter-content.md).
 - **Video.** Enter a script, choose a language and select **Generate review package**. Review the MP4, thumbnail, subtitles and caption. The renderer uses original brand cards, offline speech and FFmpeg. Listen to the voice track and confirm the facts before approving a draft. Due dates are planning dates.

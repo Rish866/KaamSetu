@@ -28,7 +28,10 @@
 ## Verification and recovery
 
 - Local smoke passed for CRM deduplication, opt-out persistence, approval, daily report, pause/resume across restart, task completion, cross-origin access and English 1080 × 1920 video with audio.
+- The founder queue generated and checked the English, Hindi and Hinglish interview-tip videos at 1080 × 1920 with audio. All three reached review. The export checks cover media structure. Language quality remains part of editorial approval.
+- Scheduled follow-ups produce one review draft per employer and due date. Local smoke verified draft creation and withholding after an employer reply.
 - Chrome at a 390px viewport loaded the dashboard and agent selector without horizontal overflow. Three simulated API tests covered the YouTube, Instagram and LinkedIn publishing sequences.
-- SNEHA's public careers page still lists its Program Officer opening. The CRM entry and private draft are in the local dashboard. [Employer source](https://www.snehamumbai.org/careers/).
+- Four sourced employer leads and four private outreach drafts are in the local dashboard. SNEHA's public careers page still lists its Program Officer opening. [Employer source](https://www.snehamumbai.org/careers/).
+- [Draft pull request #43](https://github.com/Rish866/KaamSetu/pull/43) covers the operating system. All eight GitHub checks passed on commit `ad967d6`, before the follow-up changes.
 - The live recruitment application is unchanged by this branch. Existing release documentation records a prior 26-step production journey, a successful database restore drill, and remaining legal and operator sign-offs. See [audit](docs/AUDIT.md) and [launch readiness](docs/LAUNCH_READINESS.md).
 - Founder instructions, account setup clicks and local backup/restore are in [Start here](business-ops/START_HERE.md).
