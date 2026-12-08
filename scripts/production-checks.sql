@@ -55,3 +55,18 @@ begin
   if cardinality(problems) > 0 then raise exception 'Production checks failed: %', array_to_string(problems, '; '); end if;
   raise notice 'Production catalog checks passed at %', now();
 end $$;
+
+-- Show actual database-scheduled operations runs when pg_cron is available.
+do $$
+declare run_info record;
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    for run_info in
+      select d.start_time, d.status from cron.job_run_details d
+      join cron.job j using (jobid) where j.jobname = 'kaamsetu-founder-operations'
+      order by d.start_time desc limit 3
+    loop
+      raise notice 'Founder operations schedule: % %', run_info.start_time, run_info.status;
+    end loop;
+  end if;
+end $$;
