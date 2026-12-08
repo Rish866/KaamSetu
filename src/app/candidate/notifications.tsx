@@ -1,2 +1,3 @@
 import { NotificationsView } from '../../components/NotificationsView';
-export default function Page() { return <NotificationsView role="Candidate" />; }
+import { PlacementRequests } from '../../components/PlacementRequests';
+export default function Page() { return <NotificationsView role="Candidate" top={<PlacementRequests />} />; }
