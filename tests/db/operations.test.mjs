@@ -130,7 +130,7 @@ test('videos: validated, claimed with a lease, retried, then sent to review; med
   assert.equal((await api.as(await makeCandidate(api, 'Media Snoop'), (s) => s(`select name from storage.objects where bucket_id = 'ops-media'`))).rows.length, 0);
   const suspendedAdmin = await api.signUp('candidate', 'Suspended Ops Admin');
   await api.grantAdmin(suspendedAdmin, 'admin');
-  await api.q(`update public.profiles set status = 'suspended' where id = $1`, [suspendedAdmin]);
+  await api.q(`update public.profiles set status = 'suspended' where id = $1`, [suspendedAdmin.id]);
   assert.equal((await api.as(suspendedAdmin, (s) => s(`select name from storage.objects where bucket_id = 'ops-media'`))).rows.length, 0);
 });
 
