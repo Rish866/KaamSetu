@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: status | backup | dry-run | drift | apply | checks | functions | auth-probe | email-setup | email-test | resume-go-live | restore-drill | auth-config
+        description: Production operation to run, including the founder video and media-access check.
         type: choice
-          options: [status, backup, dry-run, drift, apply, checks, functions, auth-probe, email-setup, email-test, resume-go-live, restore-drill, auth-config, operations-video-check]
+        options: [status, backup, dry-run, drift, apply, checks, functions, auth-probe, email-setup, email-test, resume-go-live, restore-drill, auth-config, operations-video-check]
         default: status
       confirm:
         description: 'Required for apply: type APPLY zrexqtzhdkkupyxmfqxd. For auth-config apply/restore: AUTH zrexqtzhdkkupyxmfqxd'

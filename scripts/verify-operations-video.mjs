@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 import { createClient } from '@supabase/supabase-js';
 
-const { SUPABASE_URL:url, ANON_KEY:anonKey, SERVICE_KEY:serviceKey, DB_URL:connectionString, GITHUB_RUN_ID:runId } = process.env;
+const url = process.env.SUPABASE_URL;
+const anonKey = process.env.ANON_KEY;
+const serviceKey = process.env.SERVICE_KEY;
+const connectionString = process.env.DB_URL;
+const runId = process.env.GITHUB_RUN_ID;
 assert(url === 'https://zrexqtzhdkkupyxmfqxd.supabase.co' && anonKey && serviceKey && connectionString && /^\d+$/.test(runId), 'Run as the production QA workflow.');
 const options = {auth:{persistSession:false,autoRefreshToken:false}};
 const service = createClient(url,serviceKey,options);
