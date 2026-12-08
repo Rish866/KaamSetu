@@ -77,3 +77,48 @@ test('a sourced opening links its verified contact to the existing CRM and revie
   await btn(page, 'Review').click();
   await expect(page.getByText(`Recruitment support for ${title} in Thane`,{exact:true})).toBeVisible();
 });
+
+test('an opted-in candidate is matched, allows sharing from Notifications, and only then the admin sees the details', async ({ browser }) => {
+  const role = `QA Closing Role ${run}`;
+  const headline = `QA Placement ${run}`;
+  const name = `QA Place Candidate ${run}`;
+  const email = qaEmail('placement');
+  const cand = await (await browser.newContext()).newPage();
+  await register(cand, 'candidate', { name, email }, password);
+  await expectPortal(cand, 'candidate');
+  // Profile facts set directly (the profile editor has its own specs): Navi Mumbai, CRM, visible to employers.
+  await db.query(`update public.candidate_profiles set headline = $2, experience_months = 24, discovery_enabled = true,
+      current_location_id = (select id from public.locations where city = 'Navi Mumbai' and kind = 'city' limit 1)
+    where user_id = (select id from public.profiles where email = $1)`, [email, headline]);
+  await db.query(`insert into public.candidate_skills (candidate_id, skill_id, confirmed)
+    select p.id, s.id, true from public.profiles p, public.skills s where p.email = $1 and s.name = 'CRM' on conflict do nothing`, [email]);
+
+  const page = await (await browser.newContext()).newPage();
+  await signIn(page, 'admin', { email: env.adminEmail }, env.adminPassword); await expectPortal(page, 'admin');
+  await page.getByRole('link', { name: /Business Operations/ }).first().click();
+  await btn(page, 'Candidates & closing').click();
+  await page.getByRole('textbox', { name: 'Employer contact (from Leads)', exact: true }).fill(leadEmail);
+  await page.getByRole('textbox', { name: 'Role', exact: true }).fill(role);
+  await page.getByRole('textbox', { name: 'City', exact: true }).fill('Navi Mumbai');
+  await page.getByRole('textbox', { name: 'Skills (comma separated)', exact: true }).fill('CRM');
+  await btn(page, 'Save requirement').click();
+  await expect(page.getByText(/Requirement saved/)).toBeVisible();
+  await card(page, role, 'Find candidates').getByRole('button', { name: 'Find candidates', exact: true }).click();
+  await expect(page.getByText('Matching finished.')).toBeVisible();
+  await card(page, role, /Show candidates/).getByRole('button', { name: /Show candidates/ }).click();
+  await expect(page.getByText(headline, { exact: true })).toBeVisible();
+  await expect(page.getByText(name)).toHaveCount(0);
+  await card(page, headline, "Ask candidate's permission").getByRole('button', { name: "Ask candidate's permission", exact: true }).click();
+  await expect(page.getByText(/Request sent/)).toBeVisible();
+
+  await cand.goto(`${env.base}/candidate/notifications`);
+  await expect(cand.getByText(role, { exact: true })).toBeVisible({ timeout: 20_000 });
+  await card(cand, role, 'Allow sharing').getByRole('button', { name: 'Allow sharing', exact: true }).click();
+  await expect(cand.getByText(/will share your profile with this employer/)).toBeVisible();
+
+  await page.reload();
+  await btn(page, 'Candidates & closing').click();
+  await card(page, role, /Show candidates/).getByRole('button', { name: /Show candidates/ }).click();
+  await card(page, name, 'Show details to share').getByRole('button', { name: 'Show details to share', exact: true }).click();
+  await expect(page.getByText(new RegExp(email.replace(/[.+]/g, '\\$&')))).toBeVisible();
+});

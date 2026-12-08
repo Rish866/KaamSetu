@@ -10,13 +10,14 @@ import { Card, PrimaryButton } from './ui';
 
 type Note = { id: string; kind: string; title: string; body: string; read_at: string | null; created_at: string };
 
-export function NotificationsView({ role }: { role: string }) {
+export function NotificationsView({ role, top }: { role: string; top?: React.ReactNode }) {
   const { data, loading, error, reload } = useLoad(async () => (unwrap(await supabase.from('notifications').select('id,kind,title,body,read_at,created_at').order('created_at', { ascending: false }).limit(100)) ?? []) as Note[], []);
   const [msg, setMsg] = React.useState<string | null>(null);
   async function markAll() { const { error: e } = await supabase.rpc('mark_notifications_read'); if (e) setMsg(friendlyError(e)); else await reload(); }
   async function markOne(id: string) { await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id); await reload(); }
   const unread = (data ?? []).filter((n) => !n.read_at).length;
   return <AppShell role={role} title="Notifications" subtitle={unread ? `${unread} unread` : 'You are all caught up'}>
+    {top}
     <SectionHead title="Recent activity" right={unread > 0 ? <PrimaryButton label="Mark all as read" variant="secondary" icon="checkmark-done" onPress={markAll} /> : undefined} />
     {msg && <Banner tone="error">{msg}</Banner>}
     <StateView loading={loading} error={error} onRetry={reload} empty={(data ?? []).length === 0} emptyTitle="No notifications yet" emptyText="Updates about applications, interviews and invitations appear here.">

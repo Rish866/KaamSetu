@@ -97,4 +97,8 @@ The founder chose the card-free option: no PC server, no Oracle, no Cloudflare W
 
 ### Phase 3 — Candidate sourcing and closing
 
-- Suggest matches from KaamSetu candidates who opted in, using skills, location, salary range and notice period. Require human review and the candidate's permission before sharing personal information with an employer. Track requirements, shortlist, interviews, offer, joining and the 30-day check. Prepare an invoice draft using the employer's agreed terms, including the 8.33% annual CTC fee where agreed. Employer approval remains necessary for hiring decisions and contract exceptions.
+- Migration `202612110001_candidate_placements.sql`: hiring requirements per employer contact, placements, a stage history, per-employer fee terms and invoice drafts, plus candidate-side `my_placement_requests` / `respond_placement`.
+- Admin → Business Operations → **Candidates & closing**: add a requirement (role, city, skills, experience, budget, notice, vacancies), **Find candidates** (only candidates with employer discovery on; score 0-100 from skills 50, location 20, salary 15, experience 15), **Ask candidate's permission**, then **Show details to share** after the candidate allows it. Pipeline: interview → offer (annual CTC) → joined → 30-day check (enabled 30 days after joining) or left; drop at any step.
+- Candidate → Notifications shows each request with **Allow sharing** / **No thanks**, and **Stop sharing for this opening** later. The notification email says only that an opening may suit them.
+- **Fee terms & invoices**: the founder records the % of annual CTC an employer agreed, free-replacement and payment days. "Prepare invoice draft" works only for a joined candidate with an offer CTC and saved terms; the draft has [FILL IN] for GST and bank details and is never sent automatically. No fee is set by default.
+- Tests: `tests/db/placements.test.mjs`; live spec in `e2e/live/operations.spec.ts`.
