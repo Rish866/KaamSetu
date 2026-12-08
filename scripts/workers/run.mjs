@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Trusted background workers for KaamSetu (replace the earlier Edge Function workers).
 // Run by .github/workflows/workers.yml (production) and by CI against a local Supabase stack.
-//   node --experimental-strip-types scripts/workers/run.mjs --task all|resumes|privacy|alerts|email|hiring|ops
+//   node --experimental-strip-types scripts/workers/run.mjs --task all|resumes|privacy|alerts|email|hiring|ops|sourcing
 // Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (never printed), optional CLAMSCAN_CMD, EMAIL_PROVIDER/EMAIL_API_KEY/EMAIL_FROM,
 //      SITE_URL. Logs contain only counts, task names and random IDs, never names, emails, phones or file contents.
 import { spawnSync } from 'node:child_process';
@@ -13,6 +13,7 @@ import { unzipSync } from 'fflate';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { DOCX, extractDocxText, inspectResume, PDF, suggestSkills } from '../../supabase/functions/_shared/resume-core.ts';
 import { providerFromEnv, renderEmail } from '../../supabase/functions/_shared/email-templates.ts';
+import { runEmployerSourcing } from './sourcing.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const task = arg('task', 'all');
@@ -178,7 +179,7 @@ async function ops() {
 }
 
 // alerts runs before email so a new digest is delivered in the same run.
-const tasks = { resumes, privacy, alerts, email, hiring, ops };
+const tasks = { resumes, privacy, alerts, email, hiring, ops, sourcing: () => runEmployerSourcing(db,bump) };
 for (const [name, fn] of Object.entries(tasks)) {
   if (task !== 'all' && task !== name) continue;
   try { await fn(); } catch (e) { console.error(JSON.stringify({ task: name, error: String(e.message ?? e).slice(0, 200) })); bump(`${name}_failed`); }

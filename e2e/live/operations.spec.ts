@@ -47,3 +47,23 @@ test('a candidate cannot open or use Business Operations', async ({ page }) => {
   const rows = (await db.query('select count(*)::int n from private.ops_leads where email = $1', [leadEmail])).rows;
   expect(rows[0].n).toBe(1);
 });
+
+test('a sourced opening links its verified contact to the existing CRM and review queue', async ({ page }) => {
+  const title = `QA Sourcing Supervisor ${run}`;
+  const email = `sourcing-${run}@ops-example.test`;
+  await db.query(`insert into private.ops_sourcing_openings (feed_id, external_id, title, location, source, posted_on)
+    select id, $1, $2, 'Thane', 'https://job-boards.greenhouse.io/guidepoint/jobs/qa', private.ops_today()
+    from private.ops_sourcing_feeds where provider='greenhouse' and slug='guidepoint'`, [`qa-${run}`,title]);
+  await signIn(page, 'admin', {email:env.adminEmail}, env.adminPassword);
+  await expectPortal(page, 'admin');
+  await page.getByRole('link', {name:/Business Operations/}).first().click();
+  await btn(page, 'Sourcing').click();
+  await expect(page.getByText(title,{exact:true})).toBeVisible();
+  await btn(page, 'Add to CRM').click();
+  await page.getByRole('textbox', {name:'Published business email',exact:true}).fill(email);
+  await page.getByRole('textbox', {name:'Page publishing that contact (https://)',exact:true}).fill('https://ops-example.test/contact');
+  await btn(page, 'Save lead and draft introduction').click();
+  await expect(page.getByText('Lead saved. The English introduction is under Review.')).toBeVisible();
+  await btn(page, 'Review').click();
+  await expect(page.getByText(`Recruitment support for ${title} in Thane`,{exact:true})).toBeVisible();
+});

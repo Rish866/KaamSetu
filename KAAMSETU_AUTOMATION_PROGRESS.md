@@ -75,3 +75,22 @@ The founder chose the card-free option: no PC server, no Oracle, no Cloudflare W
 - Production QA runs through **Production database → operations-video-check**. The check queues a private QA video as a temporary admin, waits for the worker, validates and downloads its four files, then confirms access is denied after suspending that same account. It removes its own QA files and revokes the temporary admin role. The read-only **checks** action reports recent Supabase Cron run statuses.
 - On 8 December 2026, the production worker rendered the queued QA video. The active admin downloaded all four files, including a 1080 × 1920 MP4 with audio. After suspension the same session could neither create a new signed URL nor download the video directly. [Worker run](https://github.com/Rish866/KaamSetu/actions/runs/48017876190) · [QA run](https://github.com/Rish866/KaamSetu/actions/runs/48017733866).
 - The database recorded an automatic operations run at 13:52 IST. On the subsequent production build, all 23 quarter-hour GitHub worker dispatches from 14:00 to 19:31 IST succeeded. The [existing cron-job.org trigger](docs/LAUNCH_READINESS.md) is the source of this regular schedule. The native GitHub cron remains configured. Its most recent observed run predates the operations update, so the on-time production evidence is for the external trigger. [Supabase Cron evidence](https://github.com/Rish866/KaamSetu/actions/runs/48018853890) · [Latest worker run in the sample](https://github.com/Rish866/KaamSetu/actions/runs/48076495382).
+
+## Sourcing and closing roadmap
+
+### Phase 1 — Employer sourcing and CRM
+
+- Admin → Business Operations → Sourcing shows a 30-day view, openings with unverified dates, older or unavailable openings and feed health. It links to the original listing and tracks whether an introduction and an employer CRM record exist.
+- The cloud worker scans registered public Greenhouse and Lever employer boards daily for Mumbai, Navi Mumbai, Thane and Pune. The starter registry includes Guidepoint, Paytm, Meesho and Coupa. A failed or incomplete scan retries in two hours and keeps the previous results. A complete scan updates each posting once and withholds linked drafts when an opening becomes unavailable or ages out. Operations pause also stops new sourcing work.
+- For an opening checked within 48 hours and posted within 30 days, entering a published employer business email and its source creates one English introduction in **Review** and links the CRM lead. Existing CRM status and opt-outs are honored. The owner can add more boards under **Manage feeds**. The first live scan needs no new account or card.
+- Read-only provider checks returned 20 Guidepoint, 34 Paytm, three Meesho and three Coupa openings in the covered areas. Fifteen had posting dates within the prior 30 days at the time of that check. These figures are an observed snapshot; production will recheck them.
+- Release order: review the branch, dry-run and apply `202612090003` through **Production database** with its encrypted backup, then merge. Verify the public website build, check the worker log for `sourcing_feeds_scanned`, and confirm fresh openings appear inside the admin account. The branch itself does not apply a production migration or send messages.
+
+### Phase 2 — Employer communications and history
+
+- Track replies, bounces, opt-outs and next actions in the CRM. Use a dedicated Zoho inbox for replies after the owner authorizes the mailbox connection. Use a permitted sending provider for approved, consented notifications. Owner decisions: reply mailbox, permitted recipients, templates and sending limits. Publicly listed employer email is useful for a draft but does not prove consent to automated emails.
+- LinkedIn, Naukri and Indeed automated imports depend on confirmed partner access and permissions. The career-feed workflow supports daily discovery while those approvals are pending.
+
+### Phase 3 — Candidate sourcing and closing
+
+- Suggest matches from KaamSetu candidates who opted in, using skills, location, salary range and notice period. Require human review and the candidate's permission before sharing personal information with an employer. Track requirements, shortlist, interviews, offer, joining and the 30-day check. Prepare an invoice draft using the employer's agreed terms, including the 8.33% annual CTC fee where agreed. Employer approval remains necessary for hiring decisions and contract exceptions.
