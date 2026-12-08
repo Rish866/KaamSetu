@@ -75,6 +75,12 @@ See docs/OPERATIONS.md section 5. **[LEGAL]** confirm DPDP Board and CERT-In rep
 `src/content/legal.ts` (Privacy Notice, Terms, Support), employer terms (fees prohibited, verification, acceptable use), cookie/storage statement for web (only essential local storage is used for the session).
 
 
+## KaamSetu team placements (added 2026-12-10, migration 202612110001)
+* The founder's Business Operations team can suggest a candidate for an employer it is hiring for. Only candidates who switched on employer discovery are considered; the suggestion shows headline, city, experience, skills, expected salary and notice, never name or contacts.
+* The candidate gets a notification and decides in Notifications (allow or no thanks). Name, email and phone are shown to the founder, to pass to that one employer, only after the candidate allowed it; each reveal writes an audit event. The candidate can stop sharing for that opening at any time before joining.
+* Interview, offer, joining and 30-day records are kept for the placement; fees are charged to employers only, on terms the founder records per employer. Invoice drafts are never sent automatically.
+* **[LEGAL]** notice text for team-assisted placements; whether the per-opening permission is adequate consent for sharing with an employer that is not on KaamSetu; retention of placement records and invoices after account deletion (invoices keep the candidate's name as a financial record).
+
 ## Items that need legal approval before public launch (consolidated)
 1. **Grievance contact:** name of the Grievance Officer / Data Protection contact, postal address, response time (privacy@getkaamsetu.in works since 2026-11-24).
 2. **Retention periods:** values in `public.retention_policies` (180/90/365/1095 days) and a policy for inactive accounts (none automated).
