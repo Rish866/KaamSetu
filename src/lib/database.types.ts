@@ -1143,6 +1143,10 @@ export type Database = {
       my_profile_completion: { Args: Record<string, unknown>; Returns: unknown };
       /** (p jsonb) => jsonb */
       ops_action: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p jsonb) => jsonb */
+      ops_sourcing_action: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
+      ops_sourcing_state: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       ops_state: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
