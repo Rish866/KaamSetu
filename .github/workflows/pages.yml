@@ -23,7 +23,6 @@ env:
   EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
   EXPO_PUBLIC_BUILD_SHA: ${{ github.sha }}
-  EXPO_PUBLIC_OPERATIONS_ENABLED: ${{ vars.EXPO_PUBLIC_OPERATIONS_ENABLED }}
   CUSTOM_DOMAIN: ${{ vars.PAGES_CUSTOM_DOMAIN }} # optional override; normally read from Settings > Pages
 
 jobs:
@@ -62,7 +61,6 @@ jobs:
             echo "site=https://$CUSTOM_DOMAIN" >> "$GITHUB_OUTPUT"
           else
             # Project site: everything must be served under /<repository>.
-            echo "EXPO_PUBLIC_OPERATIONS_ENABLED=false" >> "$GITHUB_ENV"
             node -e 'const f="app.json",fs=require("fs"),j=JSON.parse(fs.readFileSync(f));j.expo.experiments={...(j.expo.experiments||{}),baseUrl:"/"+process.argv[1]};fs.writeFileSync(f,JSON.stringify(j,null,2))' "${GITHUB_REPOSITORY#*/}"
             echo "site=https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
           fi
