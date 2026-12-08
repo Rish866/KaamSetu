@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Trusted background workers for KaamSetu (replace the earlier Edge Function workers).
 // Run by .github/workflows/workers.yml (production) and by CI against a local Supabase stack.
-//   node --experimental-strip-types scripts/workers/run.mjs --task all|resumes|privacy|alerts|email|hiring
+//   node --experimental-strip-types scripts/workers/run.mjs --task all|resumes|privacy|alerts|email|hiring|ops
 // Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (never printed), optional CLAMSCAN_CMD, EMAIL_PROVIDER/EMAIL_API_KEY/EMAIL_FROM,
 //      SITE_URL. Logs contain only counts, task names and random IDs, never names, emails, phones or file contents.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
@@ -143,8 +143,41 @@ async function alerts() {
   bump('alerts_sent', r.candidates_alerted ?? 0); bump('alert_emails_capped', r.emails_capped ?? 0);
 }
 
+// Founder operations (Admin → Business Operations): daily IST report, due follow-up drafts and agent packets are
+// prepared in the database; queued videos are rendered with FFmpeg (when installed) into the private ops-media bucket.
+// Nothing is sent or published here: every draft and video waits for the founder's approval in the dashboard.
+async function ops() {
+  const t = await db.rpc('ops_tick');
+  if (t.error?.code === 'PGRST202') { bump('ops_not_migrated'); return; } // migration 202612090001 not applied yet
+  if (t.error) throw t.error;
+  const r = t.data ?? {};
+  if (r.paused) { bump('ops_paused'); return; }
+  bump('ops_tasks_prepared', r.processed ?? 0); bump('ops_task_errors', r.failed ?? 0);
+  if (!r.videos_waiting) return;
+  if (spawnSync('ffmpeg', ['-version']).status !== 0) { bump('ops_videos_waiting_for_ffmpeg', r.videos_waiting); return; }
+  const { renderVideo } = await import('../../business-ops/video.mjs');
+  const types = { 'video.mp4': 'video/mp4', 'thumbnail.jpg': 'image/jpeg', 'subtitles.srt': 'text/plain', 'caption.txt': 'text/plain' };
+  for (const job of (await must(db.rpc('ops_video_claim', { p_limit: 3 }))) ?? []) {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-video-'));
+    try {
+      const result = await renderVideo(job.payload, dir);
+      const files = [];
+      for (const [name, type] of Object.entries(types)) {
+        const up = await db.storage.from('ops-media').upload(`${job.id}/${name}`, readFileSync(join(dir, name)), { contentType: type, upsert: true });
+        if (up.error) throw up.error;
+        files.push(`${job.id}/${name}`);
+      }
+      await must(db.rpc('ops_video_finish', { p_id: job.id, p_ok: true, p_result: { ...result, files } }));
+      bump('ops_videos_rendered');
+    } catch (e) {
+      await db.rpc('ops_video_finish', { p_id: job.id, p_ok: false, p_error: String(e.message ?? e).slice(0, 300) });
+      bump('ops_video_errors');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+}
+
 // alerts runs before email so a new digest is delivered in the same run.
-const tasks = { resumes, privacy, alerts, email, hiring };
+const tasks = { resumes, privacy, alerts, email, hiring, ops };
 for (const [name, fn] of Object.entries(tasks)) {
   if (task !== 'all' && task !== name) continue;
   try { await fn(); } catch (e) { console.error(JSON.stringify({ task: name, error: String(e.message ?? e).slice(0, 200) })); bump(`${name}_failed`); }
