@@ -1,12 +1,29 @@
-# Zoho Mail connection (owner, one time, ~10 minutes)
+# Zoho Mail connection (owner, one time, ~5 minutes)
 
 Admin → Business Operations → **Email & CRM** sends founder-approved drafts from your Zoho Mail address and reads replies
-from contacts you emailed. The GitHub `workers` job does this every 15 minutes (`scripts/workers/mail.mjs`). Until the
-steps below are done, the worker records `mail_not_configured` and does nothing; you can still send drafts yourself and
-use "Mark as sent" / "Log reply".
+from contacts you emailed. The background worker does this every 15 minutes (`scripts/workers/mail.mjs`).
 
-Zoho India data centre is assumed (`accounts.zoho.in`, `mail.zoho.in`). If your Zoho login is on `zoho.com`, use the
-`.com` addresses below and set the repository variable `ZOHO_DC` to `com`.
+## Easy way: connect inside Admin (no terminal, no GitHub)
+
+1. Open https://api-console.zoho.in and sign in with the Zoho account that owns the sending mailbox.
+2. **Add Client → Self Client → Create**. On the **Client Secret** tab copy the **Client ID** and **Client Secret**.
+3. **Generate Code** tab. Scope: `ZohoMail.messages.CREATE,ZohoMail.messages.READ,ZohoMail.accounts.READ`,
+   time **10 minutes**, description `KaamSetu mail worker` → **Create** → copy the code.
+4. Within 10 minutes: www.getkaamsetu.in → Admin → Business Operations → **Email & CRM** → **Connect Zoho Mail**.
+   Paste Client ID, Client Secret, Code and your Zoho email, keep region `zoho.in`, press **Connect**.
+5. The box shows "Connected: your address". Within 15 minutes "Inbox checked … ago" appears. Set the daily limit
+   (10–20 to start) and press **Start sending**.
+
+The `zoho-connect` Edge Function exchanges the code with Zoho on the server; the refresh token is stored in a private
+database table that the app and API cannot read (only the background worker can). **Disconnect Zoho** deletes it and
+switches sending off. Common messages: "code expired" → generate a new code and paste it straight away;
+"did not recognise this Client ID" → check the values or pick region `zoho.com`.
+
+## Alternative: GitHub secrets (manual)
+
+Use this only if you prefer not to store the connection in the database. Zoho India data centre is assumed
+(`accounts.zoho.in`, `mail.zoho.in`); for `zoho.com` use the `.com` addresses and set the repository variable `ZOHO_DC`
+to `com`. A connection made in Admin takes precedence over these secrets.
 
 ## Step 1 — Self Client banao (Create a Self Client)
 
