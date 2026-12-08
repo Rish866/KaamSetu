@@ -22,7 +22,8 @@ const server = createServer(async (req,res) => {
     );
     return;
   }
-  const path = resolve(dist,'.' + pathname + (pathname === '/' ? 'index.html' : !pathname.split('/').at(-1).includes('.') ? '.html' : ''));
+  const location = pathname === '/admin' ? '/admin/index.html' : pathname;
+  const path = resolve(dist,'.' + location + (location === '/' ? 'index.html' : !location.split('/').at(-1).includes('.') ? '.html' : ''));
   if (!path.startsWith(dist+sep)) { res.writeHead(404).end(); return; }
   try {
     const content = await readFile(path);
@@ -58,20 +59,24 @@ try {
       const data = path.endsWith('/schema_version') ? '202612010002'
         : path.endsWith('/current_user_access') ? {
           account_kind:role==='employer'?'employer':'candidate',display_name:'Staging User',is_admin:role==='admin',status:'active',
-        } : [];
+        } : path.endsWith('/admin_dashboard') ? {roles:['admin']} : [];
       await route.fulfill({json:data,headers});
     });
     if (role !== 'none') {
       await page.addInitScript(session=>localStorage.setItem('sb-staging-example-auth-token',JSON.stringify(session)),
         {access_token:token,refresh_token:'fixture',expires_in:3600,expires_at:exp,token_type:'bearer',user});
     }
-    await page.goto(origin+'/admin/operations');
     if (role === 'admin') {
+      await page.goto(origin+'/admin');
+      await page.getByText('Trust & safety console').waitFor({timeout:30000});
+      await page.getByRole('link',{name:'Business Operations'}).click();
       await page.frameLocator('iframe[title="KaamSetu founder dashboard"]').getByText('Admin session received').waitFor({timeout:30000});
-      assert.equal(await page.getByRole('link',{name:'Business Operations'}).count(),1);
     } else {
-      await page.waitForURL(url=>url.pathname==='/login',{timeout:30000});
-      assert.equal(await page.locator('iframe[title="KaamSetu founder dashboard"]').count(),0);
+      for (const address of ['/admin','/admin/operations']) {
+        await page.goto(origin+address);
+        await page.waitForURL(url=>url.pathname==='/login',{timeout:30000});
+        assert.equal(await page.locator('iframe[title="KaamSetu founder dashboard"]').count(),0);
+      }
     }
     await page.close();
   }
