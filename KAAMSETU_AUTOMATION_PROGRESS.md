@@ -67,3 +67,9 @@ The founder chose the card-free option: no PC server, no Oracle, no Cloudflare W
   retries, video leases, media privacy) and `e2e/live/operations.spec.ts` (real UI on the local stack).
 - Release order: apply the migration with `Production database` → `apply` (backup included), then merge.
   The local SQLite dashboard remains for offline testing only and holds separate data.
+
+## Production scheduling and media access
+
+- Supabase Cron prepares reports, follow-up drafts and agent packets every 15 minutes. GitHub Actions handles video rendering and now uses minutes 08, 23, 38 and 53 to avoid the busiest slots. The database and GitHub workers share the existing deduplicated queue.
+- New requests for `ops-media` require an active platform admin. Previously issued signed links expire on their existing five-minute timer.
+- Production QA runs through **Production database → operations-video-check**. The check queues a private QA video as a temporary admin, waits for the worker, validates and downloads its four files, then confirms access is denied after suspending that same account. It removes its own QA files and revokes the temporary admin role. The read-only **checks** action reports recent Supabase Cron run statuses.

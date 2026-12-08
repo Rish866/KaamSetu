@@ -153,8 +153,9 @@ async function ops() {
   const r = t.data ?? {};
   if (r.paused) { bump('ops_paused'); return; }
   bump('ops_tasks_prepared', r.processed ?? 0); bump('ops_task_errors', r.failed ?? 0);
-  if (!r.videos_waiting) return;
-  if (spawnSync('ffmpeg', ['-version']).status !== 0) { bump('ops_videos_waiting_for_ffmpeg', r.videos_waiting); return; }
+  const waiting = await must(db.rpc('ops_video_pending'));
+  if (!waiting) return;
+  if (spawnSync('ffmpeg', ['-version']).status !== 0) { bump('ops_videos_waiting_for_ffmpeg', waiting); return; }
   const { renderVideo } = await import('../../business-ops/video.mjs');
   const types = { 'video.mp4': 'video/mp4', 'thumbnail.jpg': 'image/jpeg', 'subtitles.srt': 'text/plain', 'caption.txt': 'text/plain' };
   for (const job of (await must(db.rpc('ops_video_claim', { p_limit: 3 }))) ?? []) {
@@ -183,4 +184,4 @@ for (const [name, fn] of Object.entries(tasks)) {
   try { await fn(); } catch (e) { console.error(JSON.stringify({ task: name, error: String(e.message ?? e).slice(0, 200) })); bump(`${name}_failed`); }
 }
 console.log(JSON.stringify({ task, summary }));
-process.exit(Object.keys(summary).some((k) => /_failed$|^errors$|scan_errors/.test(k)) ? 1 : 0);
+process.exit(Object.keys(summary).some((k) => /_failed$|^errors$|scan_errors|ops_video_errors/.test(k)) ? 1 : 0);

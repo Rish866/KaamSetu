@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: status | backup | dry-run | drift | apply | checks | functions | auth-probe | email-setup | email-test | resume-go-live | restore-drill | auth-config
+        description: Production operation to run, including the founder video and media-access check.
         type: choice
-        options: [status, backup, dry-run, drift, apply, checks, functions, auth-probe, email-setup, email-test, resume-go-live, restore-drill, auth-config]
+        options: [status, backup, dry-run, drift, apply, checks, functions, auth-probe, email-setup, email-test, resume-go-live, restore-drill, auth-config, operations-video-check]
         default: status
       confirm:
         description: 'Required for apply: type APPLY zrexqtzhdkkupyxmfqxd. For auth-config apply/restore: AUTH zrexqtzhdkkupyxmfqxd'
@@ -216,7 +216,7 @@ jobs:
           supabase functions list --project-ref "$PROJECT_REF"
 
       - name: Project API keys for probes (masked)
-        if: inputs.action == 'auth-probe' || inputs.action == 'resume-go-live'
+        if: inputs.action == 'auth-probe' || inputs.action == 'resume-go-live' || inputs.action == 'operations-video-check'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
@@ -227,7 +227,7 @@ jobs:
           echo "ANON_KEY=$a" >> "$GITHUB_ENV"; echo "SERVICE_KEY=$k" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: inputs.action == 'auth-probe' || inputs.action == 'resume-go-live'
+        if: inputs.action == 'auth-probe' || inputs.action == 'resume-go-live' || inputs.action == 'operations-video-check'
         with:
           node-version: 22
           cache: npm
@@ -237,6 +237,16 @@ jobs:
           SUPABASE_URL: https://zrexqtzhdkkupyxmfqxd.supabase.co
           DB_URL: ${{ steps.conn.outputs.url }}
         run: npm ci --ignore-scripts && node scripts/auth-probe.mjs
+
+      - name: Production video and media-access check (one temporary QA account and video)
+        if: inputs.action == 'operations-video-check'
+        env:
+          SUPABASE_URL: https://zrexqtzhdkkupyxmfqxd.supabase.co
+          DB_URL: ${{ steps.conn.outputs.url }}
+        run: |
+          npm ci --ignore-scripts
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg > /dev/null
+          node scripts/verify-operations-video.mjs
 
       - name: Configure Auth SMTP (Resend) through the Management API
         if: inputs.action == 'email-setup'

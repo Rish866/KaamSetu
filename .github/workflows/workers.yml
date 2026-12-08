@@ -5,7 +5,7 @@ name: Background workers
 # Does nothing until the database has migration 202611200006. Email is sent only if RESEND_API_KEY is configured.
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '8,23,38,53 * * * *'
   workflow_dispatch:
     inputs:
       task:
