@@ -49,7 +49,7 @@ export default function OperationsScreen() {
             <PrimaryButton label={s.paused ? 'Resume operations' : 'Emergency pause'} variant={s.paused ? 'primary' : 'secondary'} icon={s.paused ? 'play' : 'pause'}
               onPress={() => act({ action: 'pause', mode: s.paused ? 'resume' : 'pause' }, s.paused ? 'Operations resumed.' : 'Operations paused. Nothing new is prepared until you resume.')} />
             <PrimaryButton label={ops.refreshing ? 'Refreshing…' : 'Refresh'} variant="ghost" icon="refresh" onPress={ops.reload} /></Row>
-          <Text style={styles.muted}>The worker prepares the daily report, follow-up drafts, agent packets and videos every 15 minutes. Only drafts you approve are emailed, through your Zoho Mail, within the daily limit set in Email & CRM.</Text>
+          <Text style={styles.muted}>The worker prepares the daily report, follow-up drafts, agent packets and videos every 15 minutes. Nothing is sent automatically. Send an approved draft yourself from Zoho Mail, then press Mark as sent; replies are tracked in Email & CRM.</Text>
         </Card>
         <View style={styles.metrics}>
           <Metric label="Waiting for your review" value={`${count('review')}`} icon="checkmark-done-outline" />
@@ -97,7 +97,7 @@ function Review({ tasks, paused, act, onError }: { tasks: Task[]; paused: boolea
       <Row><PrimaryButton label="Approve" icon="checkmark" disabled={paused} onPress={() => act({ action: 'review', id: t.id, state: 'approved' }, 'Approved.')} />
         <PrimaryButton label="Withhold" variant="secondary" disabled={paused} onPress={() => act({ action: 'review', id: t.id, state: 'withheld' }, 'Withheld.')} /></Row>
     </Card>)}
-    {approved.length > 0 && <><SectionHead title="Approved drafts" sub="Zoho sends these within your daily limit once sending is on (Email & CRM). If you send one yourself, mark it as sent so the history and follow-ups stay right." />
+    {approved.length > 0 && <><SectionHead title="Approved drafts" sub="Copy each draft into your Zoho Mail, send it yourself, then press Mark as sent. That starts reply tracking and schedules the follow-up." />
       {approved.map((t) => <Card key={t.id} style={{ gap: 8 }}><Draft r={t.result} />
         <PrimaryButton label="Mark as sent (I sent it myself)" variant="secondary" icon="checkmark-done" disabled={paused} onPress={() => act({ action: 'mark-sent', id: t.id }, 'Marked as sent. Follow-up is scheduled.')} /></Card>)}</>}
     <SectionHead title="Agent packets" sub="Run the packet in Codex with the named skill, then record what was done." />

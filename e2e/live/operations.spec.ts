@@ -36,7 +36,8 @@ test('admin adds a lead, the worker prepares an introduction draft, and the admi
   await card(page, `To: ${leadEmail}`, 'Mark as sent (I sent it myself)').getByRole('button', { name: 'Mark as sent (I sent it myself)', exact: true }).click();
   await expect(page.getByText('Marked as sent. Follow-up is scheduled.')).toBeVisible();
   await btn(page, 'Email & CRM').click();
-  await expect(page.getByText('Sending off', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Automated sending off', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Start sending', exact: true })).toHaveCount(0);
   await expect(page.getByText('Connect Zoho Mail', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeDisabled();
   await page.getByRole('textbox', { name: 'Find a contact', exact: true }).fill(leadEmail);
