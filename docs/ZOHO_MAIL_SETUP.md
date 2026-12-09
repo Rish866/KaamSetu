@@ -1,7 +1,6 @@
 # Zoho Mail connection (owner, one time, ~5 minutes)
 
-Admin → Business Operations → **Email & CRM** sends founder-approved drafts from your Zoho Mail address and reads replies
-from contacts you emailed. The background worker does this every 15 minutes (`scripts/workers/mail.mjs`).
+Admin → Business Operations → **Email & CRM** connects to your Zoho Mail account for reply tracking. Keep automated sending off. The current app still has a legacy sending control. The [Zoho Mail usage policy](https://www.zoho.com/mail/help/usage-policy.html) excludes automated and marketing email. Use the mailbox for normal business correspondence, and follow the [automation handoff](KIRO_AUTOMATION_HANDOFF.md) for separately authorized outbound providers.
 
 ## Easy way: connect inside Admin (no terminal, no GitHub)
 
@@ -11,8 +10,7 @@ from contacts you emailed. The background worker does this every 15 minutes (`sc
    time **10 minutes**, description `KaamSetu mail worker` → **Create** → copy the code.
 4. Within 10 minutes: www.getkaamsetu.in → Admin → Business Operations → **Email & CRM** → **Connect Zoho Mail**.
    Paste Client ID, Client Secret, Code and your Zoho email, keep region `zoho.in`, press **Connect**.
-5. The box shows "Connected: your address". Within 15 minutes "Inbox checked … ago" appears. Set the daily limit
-   (10–20 to start) and press **Start sending**.
+5. Check that the box shows "Connected: your address". Verify the inbox status. If the legacy sender is enabled, use **Stop sending**. Keep any live reply test within an authorized mailbox and contact scope.
 
 The `zoho-connect` Edge Function exchanges the code with Zoho on the server; the refresh token is stored in a private
 database table that the app and API cannot read (only the background worker can). **Disconnect Zoho** deletes it and
@@ -75,13 +73,10 @@ Secrets tab → **New repository secret** (four times):
 Variables tab → **New repository variable**: `ZOHO_FROM` = the sending address, e.g. `rishabh@getkaamsetu.in`
 (must be an address of that Zoho account). Add `ZOHO_DC` = `com` only if you are not on zoho.in.
 
-## Step 6 — Check and start
+## Step 6 — Verify reply tracking
 
-1. Actions → **workers** → Run workflow → task `mail`. The run should pass. Admin → Email & CRM should show
-   "Inbox checked … ago". If it shows "Inbox sync problem", the text under it says what failed
-   (`zoho_token_failed` = wrong client/secret/refresh token or wrong data centre).
-2. Set the daily limit (start with 10–20; new domains get flagged for spam if they send many cold emails at once).
-3. Click **Start sending**. Only drafts you approved are sent. **Stop sending** stops it immediately.
+1. In Admin → Email & CRM, confirm the sender is off before checking the worker. Use **Stop sending** if needed.
+2. Check that the scheduled worker reports inbox activity and that replies from an authorized test contact appear in the CRM. If it shows "Inbox sync problem", inspect the status text. A `zoho_token_failed` result can indicate a credential or data-centre mismatch.
 
 ## What is read from the inbox
 
