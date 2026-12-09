@@ -1,8 +1,8 @@
-// Employer email through the founder's Zoho Mail account (worker task `mail`, every 15 minutes).
-//   1. Inbox sync: reads messages received since the last sync, keeps only those from contacts KaamSetu emailed
-//      (or bounce notices about them), and records reply / bounce / opt-out in the CRM. Nothing else is stored.
-//   2. Sending: sends drafts the founder approved, within the daily limit set in Admin → Business Operations.
-//      Addresses whose domain has no mail server are treated as bounced without sending.
+// Reply tracking for the founder's Zoho Mail account (worker task `mail`, every 15 minutes). It never sends: the Zoho
+// Mail usage policy excludes automated sending, so that path was removed (migration 202612130001).
+//   Inbox sync: reads messages received since the last sync, keeps only those from contacts the founder emailed and
+//   marked as sent (or bounce notices about them), and records reply / bounce / opt-out in the CRM, which stops
+//   follow-ups. Nothing else is stored. With no contacts yet it only checks that the connection still works.
 // The connection is made in Admin → Email & CRM → "Connect Zoho Mail" (stored in the database, read here with the
 // service-only ops_mail_credentials). GitHub secrets ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN,
 // ZOHO_ACCOUNT_ID and ZOHO_FROM are a fallback. Without either it does nothing.
@@ -47,7 +47,7 @@ export async function hasMailServer(email, resolve = dns.resolveMx) {
   catch (e) { if (e.code === 'ENOTFOUND' || e.code === 'ENODATA') return false; throw e; }
 }
 
-export async function runMail(db, bump, { env = process.env, fetcher = fetch, resolveMx = dns.resolveMx } = {}) {
+export async function runMail(db, bump, { env = process.env, fetcher = fetch } = {}) {
   const saved = await db.rpc('ops_mail_credentials');
   const cfg = saved.data?.refreshToken ? { ...saved.data, dc: saved.data.dc || 'in' } : zohoConfig(env);
   if (!cfg) { bump('mail_not_configured'); return; }
@@ -64,11 +64,17 @@ export async function runMail(db, bump, { env = process.env, fetcher = fetch, re
     throw new Error('zoho_token_failed');
   }
   const api = `https://mail.zoho.${cfg.dc}/api/accounts/${encodeURIComponent(cfg.accountId)}`;
-  const headers = { Authorization: `Zoho-oauthtoken ${tj.access_token}`, Accept: 'application/json', 'Content-Type': 'application/json' };
+  const headers = { Authorization: `Zoho-oauthtoken ${tj.access_token}`, Accept: 'application/json' };
 
-  // 1. Inbox first, so a reply that arrived since the last run stops a follow-up before it is sent.
+  bump('mail_connected');
   const { since, emails } = probe.data ?? { since: null, emails: [] };
-  if (emails?.length) {
+  bump('mail_watching', emails?.length ?? 0);
+  if (!emails?.length) {
+    // Sign-in worked: record the check so Admin shows the connection is alive.
+    const ok = await db.rpc('ops_mail_inbound', { p_messages: [], p_synced_until: new Date(Date.now() - 2 * 60_000).toISOString() });
+    if (ok.error) throw ok.error;
+    bump('mail_inbox_checked');
+  } else {
     const until = Date.now() - 2 * 60_000;
     const fromDay = new Date(new Date(since ?? until - 14 * 86400e3).getTime() - 86400e3);
     const found = [];
@@ -91,26 +97,7 @@ export async function runMail(db, bump, { env = process.env, fetcher = fetch, re
       bump('mail_inbox_errors');
     }
   }
-
-  // 2. Approved drafts, within the daily limit (enforced by ops_mail_claim).
-  const claim = await db.rpc('ops_mail_claim');
-  if (claim.error) throw claim.error;
-  for (const m of claim.data ?? []) {
-    try {
-      if (!(await hasMailServer(m.to_address, resolveMx))) {
-        await db.rpc('ops_mail_sent', { p_id: m.id, p_ok: false, p_error: 'The address domain has no mail server.', p_bounced: true });
-        bump('mail_no_mail_server'); continue;
-      }
-      const r = await fetcher(`${api}/messages`, { method: 'POST', headers,
-        body: JSON.stringify({ fromAddress: cfg.from, toAddress: m.to_address, subject: m.subject, content: m.body, mailFormat: 'plaintext' }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(`zoho_send_${r.status}`);
-      const done = await db.rpc('ops_mail_sent', { p_id: m.id, p_ok: true, p_message_id: String(j.data?.messageId ?? '') });
-      if (done.error) throw done.error;
-      bump('mail_sent');
-    } catch (e) {
-      await db.rpc('ops_mail_sent', { p_id: m.id, p_ok: false, p_error: String(e.message ?? e).slice(0, 200) });
-      bump('mail_send_errors');
-    }
-  }
+  // No sending step: automated sending through Zoho Mail is disabled (migration 202612130001). Approved drafts are
+  // sent by the founder from the mailbox and recorded with "Mark as sent".
+  bump('mail_sending_disabled');
 }

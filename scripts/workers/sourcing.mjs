@@ -70,6 +70,8 @@ export async function runEmployerSourcing(db, bump, scan = scanEmployerFeed) {
   const claim = await db.rpc('ops_sourcing_claim');
   if (claim.error?.code === 'PGRST202') return;
   if (claim.error) throw claim.error;
+  // Heartbeat: 0 means no feed was due this run (each feed is scanned once a day, retries after 2 hours).
+  bump('sourcing_feeds_due',(claim.data ?? []).length);
   for (const source of claim.data ?? []) {
     const args = {p_feed:source.id,p_lease:source.lease,p_openings:[]};
     try {
@@ -79,6 +81,7 @@ export async function runEmployerSourcing(db, bump, scan = scanEmployerFeed) {
       if (saved.data) {
         bump('sourcing_feeds_scanned');
         bump('sourcing_openings_seen',args.p_openings.length);
+        bump('sourcing_openings_dated_30d',args.p_openings.filter(o => o.posted_on && Date.now() - Date.parse(o.posted_on) <= 30 * 86400e3).length);
       }
     } catch {
       const retry = await db.rpc('ops_sourcing_finish',{...args,p_openings:[],p_error:true});
