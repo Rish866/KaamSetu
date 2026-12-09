@@ -88,8 +88,8 @@ Enrol the LLP in the Apple Developer Program (fee; needs a D-U-N-S number), crea
 ## Step 10: pilot
 Physical Android and iPhone devices for smoke tests, 3–5 employers and 20–50 candidates (docs/PILOT.md).
 
-## Step 11: employer email through Zoho
-Follow docs/ZOHO_MAIL_SETUP.md ("Easy way"): create a Zoho Self Client, paste its Client ID, Secret and code into Admin → Email & CRM → Connect Zoho Mail, then click **Start sending** in Admin → Business Operations → Email & CRM. Only drafts you approve are sent, within your daily limit.
+## Step 11: employer replies through Zoho (done 8 Dec 2026)
+Zoho Mail is connected for reply tracking only (docs/ZOHO_MAIL_SETUP.md). KaamSetu never sends from it. Send each approved draft yourself from Zoho, then press **Mark as sent** in Review; replies, bounces and opt-outs are then tracked.
 
 ## Step 12: placements and fees
 Decide your recruitment fee (for example a % of annual CTC) and agree it with each employer in writing. Record it in Admin → Business Operations → Candidates & closing → Fee terms & invoices. Before sending the first invoice, fill in GST (if registered) and bank details, and get the placement notice text in docs/PRIVACY.md reviewed.

@@ -2,7 +2,7 @@
 
 ## Current shared status 9 December 2026 IST
 
-**Current phase:** Phase A in the [Kiro execution handoff](docs/KIRO_AUTOMATION_HANDOFF.md). The first three sourcing and closing feature slices are merged. The history below records earlier milestones.
+**Current phase:** Phase A in the [Kiro execution handoff](docs/KIRO_AUTOMATION_HANDOFF.md), in progress (see the Phase A section below). The first three sourcing and closing feature slices are merged. The history below records earlier milestones.
 
 | Area | Verified status and remaining work |
 | --- | --- |
@@ -15,6 +15,27 @@
 | Founder scope | Play Store, App Store and the real-employer pilot are deferred. Fee and replacement terms are subject to written employer agreement. Use owned test accounts and staging fixtures for further proof. |
 
 Fetch GitHub before resuming in either tool. Update this file, phase PRs and evidence after meaningful progress. The older local Cloudflare Worker prototype and unpushed migration are superseded by the merged Supabase path. They remain in the original checkout and are not part of this handoff. The public repository holds project code and sanitized evidence. Keep private leads, adviser correspondence, CRM exports and credentials outside it.
+
+## Phase A — verify and secure the current workflow (Kiro, started 9 Dec 2026 16:30 IST)
+
+Status legend: **merged** = on main; **staging** = proven on the CI local Supabase stack / PGlite harness with synthetic data (there is no hosted staging project); **production** = observed on zrexqtzhdkkupyxmfqxd.
+
+### Baseline audit (9 Dec 2026 16:30 IST, revision `59897e15a075`)
+- `origin/main` = live `version.json` = `59897e15a075`. Open PRs: #53 (this handoff, checks green), Dependabot #37, #41, #42. Dependabot alert details return HTTP 403 to the agent token; the owner can see the four advisories.
+- Main protection: 6 strict required checks, 0 required reviews, admins included. Environment `production` has required reviewers, so every `production-database` and `live-journey` run now waits for the owner's **Approve and deploy**. `workers.yml` does not use that environment.
+- Scheduled workers: 65 runs between 8 Dec 19:40 UTC and 9 Dec 10:45 UTC, 64 green. The single failure ([run 48266432420](https://github.com/Rish866/KaamSetu/actions/runs/48266432420)) was the `resumes` task receiving an HTML error page from upstream; the next run passed. None of these runs logged a sourcing or mail counter, and none logged `mail_sent`: the counters were only written on activity (feeds are scanned once a day; the mail worker had no emailed contacts). This PR adds heartbeat counters so every run shows the outcome.
+- Earlier production evidence still stands: first sourcing scan on 8 Dec found 26 openings in 3 of 4 feeds (Paytm retried); live journey 26/26 on `59897e15a075`.
+
+### PR #PR_A — reply-only Zoho Mail and proof of the sourcing → CRM → draft path
+- Migration `202612130001_reply_only_mail.sql`: `sending_enabled` and `auto_followups` forced false with a check constraint and a trigger that returns a plain message; `ops_mail_claim()` returns no rows; `ops_mail_sent()` refuses; drafts left in `sending` return to `approved`; `ops_mail_state()` reports `mode: reply-tracking`, `automated_sending: false` and the number of watched contacts.
+- `scripts/workers/mail.mjs`: the Zoho send step is removed. Each run signs in, records `mail_connected`, `mail_watching`, `mail_inbox_checked`, `mail_sending_disabled`, and syncs replies/bounces/opt-outs only for contacts marked as sent.
+- `scripts/workers/sourcing.mjs`: heartbeat `sourcing_feeds_due` every run, plus `sourcing_openings_dated_30d`.
+- Admin → Email & CRM: "Automated sending off", no Start sending or automatic follow-ups; follow-up timing remains. Connect form asks only for `ZohoMail.messages.READ,ZohoMail.accounts.READ`. Review → Approved drafts tells the founder to send from Zoho and press Mark as sent.
+- Staging proof (`tests/db/phase-a-journey.test.mjs`, real worker modules on all migrations, fake Greenhouse board and fake Zoho): a scheduled run imports one fresh Navi Mumbai opening and ignores Bengaluru; a second run within 24 h scans nothing; the founder adds a published business email and gets one English draft in Review, and preparing again returns the same draft; a connected mailbox makes no send request; Mark as sent → follow-up drafted for review → Zoho reply synced once (deduplicated) → lead `replied`, follow-up withheld; provider 503 → retry in 2 h with earlier results kept; an opening removed from the board closes and its draft is withheld; pause stops scans; opted-out contacts get no new draft.
+- Also: `tests/db/communications.test.mjs` rewritten for the manual send path (sending cannot be enabled even after connecting, even by direct SQL; reply, bounce and opt-out stop follow-ups; bounced/opted-out contacts leave the watch list), `tests/db/zoho-connect.test.mjs`, `tests/workers/mail.test.mjs` (no POST to Zoho), `tests/workers/sourcing.test.mjs`.
+- Local results on this branch: lint, typecheck, unit 36, workers 10, db 162, web build, browser 63 passed.
+- Production: pending the owner's approval of the `production-database` dry-run and apply. Then merge, then check the next scheduled worker log for `mail_connected`, `mail_inbox_checked`, `mail_sending_disabled` and the daily `sourcing_feeds_scanned`.
+- Outbound: real employer outreach stays manual and one-to-one from the founder's mailbox. No other sending provider is added until the founder picks a permitted provider and scope (a spending and commercial decision).
 
 ## Read-only audit, 8 December 2026
 

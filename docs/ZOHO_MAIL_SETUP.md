@@ -1,20 +1,21 @@
 # Zoho Mail connection (owner, one time, ~5 minutes)
 
-Admin → Business Operations → **Email & CRM** connects to your Zoho Mail account for reply tracking. Keep automated sending off. The current app still has a legacy sending control. The [Zoho Mail usage policy](https://www.zoho.com/mail/help/usage-policy.html) excludes automated and marketing email. Use the mailbox for normal business correspondence, and follow the [automation handoff](KIRO_AUTOMATION_HANDOFF.md) for separately authorized outbound providers.
+Admin → Business Operations → **Email & CRM** connects to your Zoho Mail account for **reply tracking only**. Since migration `202612130001` KaamSetu cannot send from the mailbox: the legacy automated sender is removed from the worker, the database refuses to switch it on, and connecting a mailbox does not change that. You send an approved draft yourself from Zoho, then press **Mark as sent** in Review; the worker then records replies, bounces and opt-outs from that contact, which stop follow-ups. The [Zoho Mail usage policy](https://www.zoho.com/mail/help/usage-policy.html) excludes automated and marketing email. Use the mailbox for normal business correspondence, and follow the [automation handoff](KIRO_AUTOMATION_HANDOFF.md) for separately authorized outbound providers.
 
 ## Easy way: connect inside Admin (no terminal, no GitHub)
 
 1. Open https://api-console.zoho.in and sign in with the Zoho account that owns the sending mailbox.
 2. **Add Client → Self Client → Create**. On the **Client Secret** tab copy the **Client ID** and **Client Secret**.
-3. **Generate Code** tab. Scope: `ZohoMail.messages.CREATE,ZohoMail.messages.READ,ZohoMail.accounts.READ`,
-   time **10 minutes**, description `KaamSetu mail worker` → **Create** → copy the code.
+3. **Generate Code** tab. Scope: `ZohoMail.messages.READ,ZohoMail.accounts.READ`,
+   time **10 minutes**, description `KaamSetu reply tracking` → **Create** → copy the code.
 4. Within 10 minutes: www.getkaamsetu.in → Admin → Business Operations → **Email & CRM** → **Connect Zoho Mail**.
    Paste Client ID, Client Secret, Code and your Zoho email, keep region `zoho.in`, press **Connect**.
-5. Check that the box shows "Connected: your address". Verify the inbox status. If the legacy sender is enabled, use **Stop sending**. Keep any live reply test within an authorized mailbox and contact scope.
+5. Check that the box shows "Connected: your address", **Automated sending off**, and within 15 minutes "Inbox checked … ago" (the worker logs `mail_connected` and `mail_inbox_checked`). Keep any live reply test within an authorized mailbox and contact scope.
+
+A connection made earlier with `ZohoMail.messages.CREATE` keeps working; the worker no longer uses that permission. Reconnect with the scope above if you want to remove it.
 
 The `zoho-connect` Edge Function exchanges the code with Zoho on the server; the refresh token is stored in a private
-database table that the app and API cannot read (only the background worker can). **Disconnect Zoho** deletes it and
-switches sending off. Common messages: "code expired" → generate a new code and paste it straight away;
+database table that the app and API cannot read (only the background worker can). **Disconnect Zoho** deletes it. Common messages: "code expired" → generate a new code and paste it straight away;
 "did not recognise this Client ID" → check the values or pick region `zoho.com`.
 
 ## Alternative: GitHub secrets (manual)
@@ -33,8 +34,8 @@ to `com`. A connection made in Admin takes precedence over these secrets.
 
 1. Same Self Client → **Generate Code** tab.
 2. Scope (copy exactly):
-   `ZohoMail.messages.CREATE,ZohoMail.messages.READ,ZohoMail.accounts.READ`
-3. Time duration: **10 minutes**. Description: `KaamSetu mail worker`. **Create** → choose your mail account → copy the code.
+   `ZohoMail.messages.READ,ZohoMail.accounts.READ`
+3. Time duration: **10 minutes**. Description: `KaamSetu reply tracking`. **Create** → choose your mail account → copy the code.
 
 ## Step 3 — Refresh token lo (Exchange the code within 10 minutes)
 
