@@ -26,11 +26,12 @@ test('only an admin can connect; the worker alone can read the credentials', asy
   assert.ok(!audit.includes('refresh') && !audit.includes('secret'), 'the audit entry holds no secrets');
 });
 
-test('reconnecting replaces the connection; disconnecting deletes it and stops sending', async () => {
+test('reconnecting replaces the connection and cannot enable sending; disconnecting deletes it', async () => {
   await connect(admin, [args[0], args[1], '1000.second-refresh-token', '987654321', 'rishabh@getkaamsetu.in', 'in']);
   assert.equal((await api.q('select count(*)::int n from private.ops_mail_credentials')).rows[0].n, 1);
   assert.equal((await mailState()).connected_from, 'rishabh@getkaamsetu.in');
-  await api.as(admin, (s) => s(`select public.ops_action('{"action":"mail-settings","sending_enabled":true,"auto_followups":false,"daily_limit":10,"followup_days":4,"max_followups":2}'::jsonb)`));
+  assert.match(await failure(api.as(admin, (s) => s(`select public.ops_action('{"action":"mail-settings","sending_enabled":true,"auto_followups":false,"daily_limit":10,"followup_days":4,"max_followups":2}'::jsonb)`))),
+    /turned off/, 'a connected mailbox cannot enable automated sending');
   assert.match(await failure(api.as(outsider, (s) => s('select public.ops_mail_disconnect()'))), /Not authorised/);
   await api.as(admin, (s) => s('select public.ops_mail_disconnect()'));
   const s = await mailState();
