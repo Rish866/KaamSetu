@@ -26,7 +26,7 @@ Status legend: **merged** = on main; **staging** = proven on the CI local Supaba
 - Scheduled workers: 65 runs between 8 Dec 19:40 UTC and 9 Dec 10:45 UTC, 64 green. The single failure ([run 48266432420](https://github.com/Rish866/KaamSetu/actions/runs/48266432420)) was the `resumes` task receiving an HTML error page from upstream; the next run passed. None of these runs logged a sourcing or mail counter, and none logged `mail_sent`: the counters were only written on activity (feeds are scanned once a day; the mail worker had no emailed contacts). This PR adds heartbeat counters so every run shows the outcome.
 - Earlier production evidence still stands: first sourcing scan on 8 Dec found 26 openings in 3 of 4 feeds (Paytm retried); live journey 26/26 on `59897e15a075`.
 
-### PR #PR_A — reply-only Zoho Mail and proof of the sourcing → CRM → draft path
+### [PR #54](https://github.com/Rish866/KaamSetu/pull/54) — reply-only Zoho Mail and proof of the sourcing → CRM → draft path
 - Migration `202612130001_reply_only_mail.sql`: `sending_enabled` and `auto_followups` forced false with a check constraint and a trigger that returns a plain message; `ops_mail_claim()` returns no rows; `ops_mail_sent()` refuses; drafts left in `sending` return to `approved`; `ops_mail_state()` reports `mode: reply-tracking`, `automated_sending: false` and the number of watched contacts.
 - `scripts/workers/mail.mjs`: the Zoho send step is removed. Each run signs in, records `mail_connected`, `mail_watching`, `mail_inbox_checked`, `mail_sending_disabled`, and syncs replies/bounces/opt-outs only for contacts marked as sent.
 - `scripts/workers/sourcing.mjs`: heartbeat `sourcing_feeds_due` every run, plus `sourcing_openings_dated_30d`.
