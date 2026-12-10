@@ -18,7 +18,7 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
 
 ## Phase C — content and candidate acquisition (Kiro, started 10 Dec 2026 IST; staging only)
 
-### PR #PR_C (stacked on PR #55) — job Reels, captions, tracked links and applications per post
+### [PR #56](https://github.com/Rish866/KaamSetu/pull/56) (stacked on PR #55) — job Reels, captions, tracked links and applications per post
 - Migration `202612150001_job_content.sql`: `private.ops_campaigns` (one per job, language and channel; own 8-character code; caption with the tracked link; receipt) and `private.ops_campaign_applications`; admin `ops_content_state` / `ops_content_action` (prepare, approve in batches, withhold, record-post, retire); candidate `record_campaign_application`.
 - Scripts come only from the employer-confirmed listing (title, area and city, salary in ₹ with lakh for annual, shift), in English, Hindi and Hinglish. The existing cloud video worker renders 1080 × 1920 video with subtitles, thumbnail and caption; campaign status follows its video task, including approvals from Review.
 - Posting: Instagram and LinkedIn company-page APIs need account grants and app review, so posting is manual. The founder records the post link as the receipt. Duplicate links across videos are refused, and replacing a link needs an explicit Correct.
