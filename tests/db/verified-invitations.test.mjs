@@ -131,3 +131,57 @@ test('existing marketplace invitations keep working unchanged', async () => {
   await one(c7, 'select public.respond_to_invitation($1, true)', [id]);
   assert.equal((await mine(c7))[0].status, 'accepted');
 });
+
+// Regression (review of PR #57): the per-opening choice governs BOTH employer contact flows.
+const consent = (c, on) => api.as(c, (s) => s(`select public.set_consent('contact_sharing', $1, '2026-11-18')`, [on]));
+const shortlist = async (j, c) => {
+  const app = (await api.q('select id from public.applications where job_id = $1 and candidate_id = $2', [j, c.id])).rows[0].id;
+  await api.as(acme.owner, (s) => s(`select public.transition_application($1, 'shortlisted')`, [app]));
+  return app;
+};
+const applicantContact = (app) => one(acme.owner, 'select * from public.get_applicant_contact($1)', [app]);
+
+test('global contact sharing on, verified invitation accepted WITHOUT phone/email: shortlisting exposes contact through neither flow', async () => {
+  const c = await makeCandidate(api, 'Global Sharer', { discovery: true });
+  await consent(c, true);
+  const id = (await invite(acme.owner, job, c)).id;
+  await respond(c, id, true, false);
+  const app = await shortlist(job, c);
+  assert.match(await failure(applicantContact(app)) ?? '', /not agreed to share contact details for this opening/, 'Applicants flow refuses');
+  assert.match(await failure(one(acme.owner, 'select * from public.invitation_contact($1)', [id])) ?? '', /not agreed to share contact/, 'invitation flow refuses');
+  assert.equal((await api.q('select count(*)::int n from public.contact_disclosures where candidate_id = $1', [c.id])).rows[0].n, 0, 'nothing disclosed or logged');
+});
+
+test('per-opening yes allows both flows even with global sharing off; withdrawal ends both', async () => {
+  const c = await makeCandidate(api, 'Opening Sharer', { discovery: true });
+  await consent(c, false);
+  const id = (await invite(acme.owner, job, c)).id;
+  await respond(c, id, true, true);
+  const app = await shortlist(job, c);
+  assert.ok((await applicantContact(app)).email, 'Applicants flow follows the per-opening yes');
+  assert.ok((await one(acme.owner, 'select * from public.invitation_contact($1)', [id])).email);
+  await one(c, 'select public.withdraw_invitation($1)', [id]);
+  assert.match(await failure(applicantContact(app)) ?? '', /after shortlisting|not agreed/, 'withdrawn: Applicants flow refuses');
+  assert.match(await failure(one(acme.owner, 'select * from public.invitation_contact($1)', [id])) ?? '', /not agreed to share contact/);
+  assert.match(await failure(one(beta.owner, 'select * from public.get_applicant_contact($1)', [app])) ?? '', /Application not found/, 'other employers never');
+});
+
+test('applications outside verified invitations keep the existing global rule', async () => {
+  const yes = await makeCandidate(api, 'Direct Sharer'); await consent(yes, true);
+  const no = await makeCandidate(api, 'Direct Private'); await consent(no, false);
+  for (const c of [yes, no]) await api.as(c, (s) => s('select public.apply_to_job($1)', [job]));
+  const a1 = await shortlist(job, yes); const a2 = await shortlist(job, no);
+  assert.ok((await applicantContact(a1)).email, 'global yes: contact as before');
+  assert.match(await failure(applicantContact(a2)) ?? '', /^The candidate has not agreed to share contact details$/, 'global no: refused as before');
+  // A pending (never accepted) verified invitation does not change a direct application's rule.
+  const p = await makeCandidate(api, 'Invited Then Applied', { discovery: true }); await consent(p, true);
+  await invite(acme.owner, job, p);
+  await api.as(p, (s) => s('select public.apply_to_job($1)', [job]));
+  const a3 = await shortlist(job, p);
+  assert.ok((await applicantContact(a3)).email);
+  // Marketplace (non-verified) invitations keep the global rule too.
+  const m = await makeCandidate(api, 'Classic Sharer', { discovery: true }); await consent(m, true);
+  const mid = (await one(acme.owner, 'select public.invite_candidate($1,$2,null) id', [job, m.id])).id;
+  await one(m, 'select public.respond_to_invitation($1, true)', [mid]);
+  assert.ok((await applicantContact(await shortlist(job, m))).email);
+});

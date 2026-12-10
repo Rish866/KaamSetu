@@ -12,6 +12,10 @@ Migration `202612160001_verified_invitations.sql`. Built on the existing marketp
   profile for that opening (it creates the application). Phone and email are shared only if the candidate also ticks
   "share my phone and email with this employer for this opening"; each view is logged in `contact_disclosures`.
   **Withdraw** ends the application and stops contact sharing. **Decline** shares nothing.
+- **One rule in both employer flows:** for an application that came from an accepted verified invitation, the
+  candidate's per-opening phone/email choice governs both "Show phone and email" on the invitation and Applicants →
+  contact after shortlisting. The global contact-sharing setting never overrides it, and withdrawal ends it. Direct
+  applications and marketplace invitations keep the existing rule (shortlisted and global contact sharing).
 - **Reminders and overdue:** the ops worker runs `invitation_reminders_run()`. It sends the candidate one reminder after
   3 days, and tells the employer once when its promised response date has passed while the application is still
   applied or viewed. Employers make every hiring decision; KaamSetu never changes an application stage.

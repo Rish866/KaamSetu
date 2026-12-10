@@ -7,7 +7,8 @@
 --   location and the rule-based reasons the role matches.
 -- * Before the candidate accepts, the employer sees no name or contact details. Accepting is consent to share the
 --   profile for that opening only (it creates the application). Phone and email are shared only if the candidate also
---   ticks that for that opening. The candidate can decline, or withdraw later, which withdraws the application and
+--   ticks that for that opening; this per-opening choice also governs Applicants → contact (get_applicant_contact),
+--   whatever the candidate's global contact-sharing setting. The candidate can decline, or withdraw later, which withdraws the application and
 --   stops contact sharing. Hiring decisions stay with the employer.
 -- * Every step is logged (private.invitation_events, audit) and, for employers onboarded through Business Operations,
 --   in the CRM history of that employer contact. A daily run reminds candidates once after 3 days and tells the employer
@@ -166,7 +167,7 @@ begin
   end if;
   if not private.company_is_approved(comp) then raise exception 'Company is not verified' using errcode = '55000'; end if;
   select * into d from private.invitation_details where invitation_id = i.id;
-  if i.status <> 'accepted' or d.invitation_id is null or not d.share_contact or d.withdrawn_at is not null then
+  if i.status <> 'accepted' or d.invitation_id is null or private.invitation_contact_consent(i.job_id, i.candidate_id) is not true then
     raise exception 'The candidate has not agreed to share contact details for this opening' using errcode = '42501';
   end if;
   select id into app from public.applications where job_id = i.job_id and candidate_id = i.candidate_id;
@@ -213,6 +214,48 @@ begin
     join public.jobs j on j.id = i.job_id join public.companies c on c.id = j.company_id
     left join public.applications a on a.job_id = i.job_id and a.candidate_id = i.candidate_id), '[]');
 end $$;
+
+-- Contact consent for applications that came from an accepted verified invitation is per opening: the candidate's
+-- choice on that invitation decides, in BOTH employer flows (invitation_contact and Applicants → get_applicant_contact).
+-- The global contact-sharing setting never overrides it, and withdrawal ends it. Other applications keep the existing
+-- rule (shortlisted and the global contact-sharing consent).
+create or replace function private.invitation_contact_consent(p_job uuid, p_candidate uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select d.share_contact and d.withdrawn_at is null
+  from public.job_invitations i join private.invitation_details d on d.invitation_id = i.id
+  where i.job_id = p_job and i.candidate_id = p_candidate and i.status = 'accepted';
+$$;
+
+drop function if exists public.get_applicant_contact(uuid);
+create function public.get_applicant_contact(p_application uuid)
+returns table (email text, email_verified boolean, phone text, phone_verified boolean) language plpgsql security definer set search_path = '' as $$
+declare uid uuid := private.require_user(); a public.applications%rowtype; comp uuid; per_opening boolean;
+begin
+  select a2.* into a from public.applications a2 where a2.id = p_application;
+  select company_id into comp from public.jobs where id = a.job_id;
+  if a.id is null or comp is null or not private.is_company_member(comp, array['owner','recruiter']::public.company_role[]) then
+    raise exception 'Application not found' using errcode = 'P0002';
+  end if;
+  if not private.company_is_approved(comp) then raise exception 'Company is not verified' using errcode = '55000'; end if;
+  if a.stage not in ('shortlisted','interview','offer','hired') then
+    raise exception 'Contact details are available after shortlisting' using errcode = '42501';
+  end if;
+  per_opening := private.invitation_contact_consent(a.job_id, a.candidate_id);
+  if per_opening is not null then
+    if not per_opening then
+      raise exception 'The candidate has not agreed to share contact details for this opening' using errcode = '42501';
+    end if;
+  elsif not private.latest_consent(a.candidate_id, 'contact_sharing') then
+    raise exception 'The candidate has not agreed to share contact details' using errcode = '42501';
+  end if;
+  insert into public.contact_disclosures (application_id, candidate_id, company_id, disclosed_to, fields)
+  values (a.id, a.candidate_id, comp, uid, array['email','phone']);
+  perform private.audit('contact.disclosed', 'application', a.id, comp);
+  return query select p.email, p.email_verified_at is not null, p.phone, p.phone_verified_at is not null from public.profiles p where p.id = a.candidate_id;
+end $$;
+revoke all on function private.invitation_contact_consent(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.get_applicant_contact(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.get_applicant_contact(uuid) to authenticated;
 
 -- Reminder emails are optional mail (they respect the candidate's email setting); the rest stays as before.
 create or replace function private.email_category(p_kind text)
