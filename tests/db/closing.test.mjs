@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { failure } from './harness.mjs';
 import { world, makeCandidate, makeCompany, makeJob } from './fixtures.mjs';
 
-let api, admin, owner, companyId, jobId, rival, rivalJob, mainApp;
+let api, admin, owner, companyId, jobId, rival, rivalJob, mainApp, mainCand;
 const ACT = (fn) => (p, who = admin) => api.as(who, async (s) => (await s(`select public.${fn}($1::jsonb) r`, [JSON.stringify(p)])).rows[0].r);
 const sourcing = ACT('ops_sourcing_action'), listing = ACT('ops_listing_action'), ops = ACT('ops_action'), placement = ACT('ops_placement_action'), closing = ACT('ops_closing_action');
 const as1 = async (who, sql, p = []) => (await api.as(who, (s) => s(sql, p))).rows[0];
@@ -48,15 +48,15 @@ before(async () => {
 
 // Candidate journey through the real functions. Options stop it at any point.
 async function hire(name, o = {}) {
-  const c = await makeCandidate(api, name, { discovery: true, skills: ['CRM'] });
+  const c = o.cand ?? await makeCandidate(api, name, { discovery: true, skills: ['CRM'] });
   await api.as(c, (s) => s(`select public.set_consent('joining_verification', true, '2026-11-26')`));
   let app;
   if (o.direct) {
-    app = (await as1(c, 'select public.apply_to_job($1) id', [jobId])).id;
+    app = (await as1(c, 'select public.apply_to_job($1) id', [o.job ?? jobId])).id;
   } else {
-    const id = (await as1(owner, `select public.invite_candidate_verified($1, $2, 'Day shift, 9:00 to 18:00', 5, null) id`, [jobId, c.id])).id;
+    const id = (await as1(owner, `select public.invite_candidate_verified($1, $2, 'Day shift, 9:00 to 18:00', 5, null) id`, [o.job ?? jobId, c.id])).id;
     await api.as(c, (s) => s('select public.respond_verified_invitation($1, true, false)', [id]));
-    app = (await api.q('select id from public.applications where job_id = $1 and candidate_id = $2', [jobId, c.id])).rows[0].id;
+    app = (await api.q('select id from public.applications where job_id = $1 and candidate_id = $2', [o.job ?? jobId, c.id])).rows[0].id;
     if (o.withdrawAfterAccept) { await api.as(c, (s) => s('select public.withdraw_invitation($1)', [id])); return { c, app }; }
   }
   await api.as(owner, (s) => s(`select public.transition_application($1, 'shortlisted')`, [app]));
@@ -81,11 +81,11 @@ async function hire(name, o = {}) {
 }
 
 test('full journey: vacancy → CRM → listing → consent → interview → offer → verified joining → 30 days → one invoice draft', async () => {
-  const { app } = await hire('Asha Kulkarni');
-  mainApp = app;
+  const { app, c: asha } = await hire('Asha Kulkarni');
+  mainApp = app; mainCand = asha;
   let h = await hireRow(app);
   assert.deepEqual([h.company, h.job, h.via, h.stage, h.ctc_annual, h.joined_status, h.day30_status], ['Harbour Foods', 'Warehouse Supervisor', 'verified invitation', 'hired', 420000, 'confirmed', 'confirmed']);
-  assert.deepEqual(h.blockers, ['No fee terms are saved for this employer'], 'missing terms block');
+  assert.deepEqual(h.blockers, [`No fee terms are saved for ${CONTACT}, who listed this vacancy`], 'missing terms block');
   assert.match(await failure(closing({ action: 'invoice', application_id: app })) ?? '', /No fee terms are saved/);
 
   await placement({ action: 'terms', email: CONTACT, fee_percent: 8.33, payment_days: 15, replacement_days: 30, agreed_on: await days(-40) });
@@ -99,6 +99,8 @@ test('full journey: vacancy → CRM → listing → consent → interview → of
   const inv = (await api.q('select * from private.ops_invoices where application_id = $1', [app])).rows[0];
   assert.deepEqual([inv.amount_inr, Number(inv.fee_percent), inv.ctc_annual, inv.status, inv.email, inv.company, inv.role], [34986, 8.33, 420000, 'draft', CONTACT, 'Harbour Foods', 'Warehouse Supervisor']);
   assert.match(inv.note, /Signed terms by email/);
+  assert.deepEqual([inv.source, inv.terms.contact, Number(inv.terms.fee_percent), inv.terms.payment_days, inv.terms.written, inv.terms.job_id],
+    ['closing', CONTACT, 8.33, 15, 'Signed terms by email from meera@harbour-foods.example', jobId], 'the applicable terms are saved with the draft');
 
   // Retries never duplicate (sequential here; parallel on the real-Postgres CI job).
   const again = api.db.real
@@ -173,4 +175,102 @@ test('each employer sees only its own records; candidates and employers cannot r
   assert.equal(mine.invoice.status, 'sent');
   assert.equal((await as1(admin, 'select public.ops_closing_state() r')).r.hires.filter((h) => h.company === 'Rival Retail').length, 0, 'only onboarded employers');
   assert.ok(rivalJob);
+});
+
+// ---- Regressions (review of PR #59) -------------------------------------------------------------------------------
+async function legacyPlacement(cand, o = {}) {
+  const req = await placement({ action: 'requirement', email: CONTACT, title: o.title ?? 'Warehouse Supervisor', city: 'Navi Mumbai', skills: ['CRM'] });
+  await placement({ action: 'suggest', id: req });
+  const pl = (await as1(admin, 'select public.ops_placement_state() r')).r.placements.find((x) => x.requirement_id === req && x.candidate.headline === cand.headline);
+  assert.ok(pl, 'suggested');
+  await placement({ action: 'ask', id: pl.id });
+  await api.as(cand, (s) => s('select public.respond_placement($1, true)', [pl.id]));
+  await placement({ action: 'share', id: pl.id });
+  await placement({ action: 'stage', id: pl.id, stage: 'offer', ctc_annual: 420000 });
+  await placement({ action: 'stage', id: pl.id, stage: 'joined', joining_date: await days(0) });
+  return pl.id;
+}
+let legacyHeadline = 0;
+const legacyCandidate = async () => makeCandidate(api, `Legacy ${++legacyHeadline}`, { discovery: true, skills: ['CRM'], headline: `Legacy headline ${legacyHeadline}` }).then((c) => Object.assign(c, { headline: `Legacy headline ${legacyHeadline}` }));
+
+test('legacy Placements path: no invoice on the day of joining, nor without a confirmed KaamSetu hire', async () => {
+  const c = await legacyCandidate();
+  const pl = await legacyPlacement(c);
+  assert.match(await failure(placement({ action: 'invoice', id: pl })) ?? '', /Not ready to invoice: joining and day 30 must be recorded and confirmed in KaamSetu/);
+  // With a KaamSetu application that joined only 10 days ago, the shared rules block it too.
+  await hire('unused', { cand: c, direct: true, joinedDaysAgo: 10 });
+  assert.match(await failure(placement({ action: 'invoice', id: pl })) ?? '', /30-day period ends on/);
+  assert.equal((await api.q('select count(*)::int n from private.ops_invoices where candidate_id = $1 or placement_id = $2', [c.id, pl])).rows[0].n, 0);
+});
+
+test('the same hire through both paths gets one draft, whichever path goes first', async () => {
+  const a = await legacyCandidate();
+  const plA = await legacyPlacement(a);
+  const { app: appA } = await hire('unused', { cand: a, direct: true });
+  const viaPlacements = await placement({ action: 'invoice', id: plA });
+  const viaClosing = await closing({ action: 'invoice', application_id: appA });
+  assert.deepEqual([viaClosing.number, viaClosing.created], [viaPlacements, false]);
+  let rows = (await api.q('select source, placement_id, application_id from private.ops_invoices where candidate_id = $1', [a.id])).rows;
+  assert.deepEqual(rows, [{ source: 'placements', placement_id: plA, application_id: appA }]);
+
+  const b = await legacyCandidate();
+  const plB = await legacyPlacement(b);
+  const { app: appB } = await hire('unused', { cand: b, direct: true });
+  const first = await closing({ action: 'invoice', application_id: appB });
+  assert.equal(first.created, true);
+  assert.equal(await placement({ action: 'invoice', id: plB }), first.number, 'Placements returns the existing draft');
+  rows = (await api.q('select source, placement_id from private.ops_invoices where candidate_id = $1', [b.id])).rows;
+  assert.deepEqual(rows, [{ source: 'closing', placement_id: plB }], 'linked, not duplicated');
+});
+
+test('auto-confirmed joining or day 30 does not qualify until KaamSetu records a decision', async () => {
+  const { c, app } = await hire('Silent Employer', { confirmJoin: false });
+  await api.q(`update public.hiring_milestones set reported_at = now() - interval '8 days' where application_id = $1 and kind = 'joined_day_1'`, [app]);
+  assert.ok((await api.asService((s) => s('select public.hiring_milestones_auto_confirm() n'))).rows[0].n >= 1);
+  const joined = (await api.q(`select id, status, confirmed_via from public.hiring_milestones where application_id = $1 and kind = 'joined_day_1'`, [app])).rows[0];
+  assert.deepEqual([joined.status, joined.confirmed_via], ['confirmed', 'auto']);
+  const d30 = (await as1(owner, `select public.report_hiring_milestone($1, 'retained_day_30') id`, [app])).id;
+  await api.q(`update public.hiring_milestones set reported_at = now() - interval '8 days' where id = $1`, [d30]);
+  await api.asService((s) => s('select public.hiring_milestones_auto_confirm()'));
+  const msg = await failure(closing({ action: 'invoice', application_id: app }));
+  assert.match(msg ?? '', /Joining was confirmed only because nobody replied in 7 days/);
+  assert.match(msg, /Day 30 was confirmed only because nobody replied in 7 days/);
+  assert.match(await failure(closing({ action: 'decide', milestone_id: joined.id, reason: 'short' })) ?? '', /at least 10 characters/);
+  assert.ok(await failure(closing({ action: 'decide', milestone_id: joined.id, reason: 'Checked the payslip' }, owner)), 'admin only');
+  await closing({ action: 'decide', milestone_id: joined.id, reason: 'Saw the joining letter and first attendance sheet.' });
+  assert.match(await failure(closing({ action: 'invoice', application_id: app })) ?? '', /Day 30 was confirmed only because/);
+  await closing({ action: 'decide', milestone_id: d30, reason: 'Employer HR confirmed by phone on the listed number.' });
+  assert.match(await failure(closing({ action: 'decide', milestone_id: d30, reason: 'Second decision attempt here.' })) ?? '', /Only a pending or automatically confirmed/);
+  assert.equal((await closing({ action: 'invoice', application_id: app })).created, true);
+  assert.equal((await api.q(`select resolution_reason from public.hiring_milestones where id = $1`, [d30])).rows[0].resolution_reason, 'Employer HR confirmed by phone on the listed number.');
+  assert.ok(c);
+});
+
+test('one company, two contacts with different written terms: each hire uses the terms of the contact who listed its vacancy', async () => {
+  const B = 'hiring@harbour-foods.example';
+  await ops({ action: 'lead', email: B, company: 'Harbour Foods', role: 'Dispatch Lead', location: 'Navi Mumbai', source: 'https://harbour-foods.example/careers', observed: await days(0) });
+  const link = await listing({ action: 'link', email: B, proposal: { title: 'Dispatch Lead', city: 'Navi Mumbai' } });
+  const fillBy = await days(60);
+  await api.asService((s) => s('select public.ops_listing_submit($1, $2::jsonb)', [new URL(link.url).searchParams.get('t'), JSON.stringify({ decision: 'confirm', permission: 'true',
+    name: 'Meera Rao', designation: 'HR Head', work_email: 'meera@harbour-foods.example',
+    details: { company: 'Harbour Foods', legal_name: 'Harbour Foods Private Limited', title: 'Dispatch Lead', city: 'Navi Mumbai', salary_min: 30000, salary_max: 36000,
+      salary_period: 'monthly', shift: 'Night shift, 21:00 to 06:00', vacancies: 2, fill_by: fillBy, skills: ['CRM'], description: 'Lead the night dispatch team, route planning and handover reports at the Taloja warehouse.' } })]));
+  await api.as(owner, (s) => s('select public.verify_listing_email($1)', [link.id]));
+  const job2 = await listing({ action: 'publish', id: link.id, authority: true, authority_note: 'Same HR head, confirmed by phone again.' });
+  assert.equal((await api.q('select company_id from public.jobs where id = $1', [job2])).rows[0].company_id, companyId, 'same company');
+  const { app } = await hire('Dispatch Hire', { job: job2 });
+  assert.match(await failure(closing({ action: 'invoice', application_id: app })) ?? '', new RegExp(`No fee terms are saved for ${B}`), 'A\'s terms are not used for B\'s vacancy');
+  await placement({ action: 'terms', email: B, fee_percent: 7, payment_days: 30, agreed_on: await days(-20), note: 'Terms email from hiring@harbour-foods.example' });
+  const r = await closing({ action: 'invoice', application_id: app });
+  const inv = (await api.q('select amount_inr, fee_percent, email, terms, due_on::text from private.ops_invoices where number = $1', [r.number])).rows[0];
+  assert.deepEqual([inv.amount_inr, Number(inv.fee_percent), inv.email, inv.terms.contact, inv.terms.payment_days], [29400, 7, B, B, 30]);
+  const main = (await api.q('select fee_percent, email from private.ops_invoices where application_id = $1', [mainApp])).rows[0];
+  assert.deepEqual([Number(main.fee_percent), main.email], [8.33, CONTACT], 'the first vacancy keeps its own terms');
+  // The candidate already invoiced for the first vacancy is hired again for the second: still one draft per hire.
+  const { app: again } = await hire('unused', { cand: mainCand, direct: true, job: job2 });
+  const first = (await api.q('select number from private.ops_invoices where application_id = $1', [mainApp])).rows[0].number;
+  assert.match(await failure(closing({ action: 'invoice', application_id: again })) ?? '', new RegExp(`already has invoice draft ${first}`));
+  // Later changes to the terms do not change an existing draft.
+  await placement({ action: 'terms', email: B, fee_percent: 9, payment_days: 30, agreed_on: await days(-1), note: 'Revised terms' });
+  assert.equal(Number((await api.q('select terms from private.ops_invoices where number = $1', [r.number])).rows[0].terms.fee_percent), 7);
 });
