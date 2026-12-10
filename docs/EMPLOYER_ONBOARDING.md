@@ -25,27 +25,40 @@ then press **Mark as sent**. Replies, bounces and opt-outs are tracked automatic
 ## 3. Employer permission (Listings)
 After the employer replies with interest: Listings → **Ask an employer** → pick the contact → check title, city,
 salary, shift → **Prepare permission email**. Copy the email (it contains a private link valid for 14 days, shown
-only once) and send it from Zoho to the same business address. The link proves the employer controls that mailbox.
+only once) and send it from Zoho to the same business address.
 
-The employer's page (`/confirm-listing`) asks them to check and correct: company and registered name, job title,
-city and area, salary range and period, shift and hours, work mode, employment type, vacancies, hire-by date,
-skills and description; and who gives permission (name, designation, work email at the same domain). They tick the
-permission box and confirm, or decline (optionally "do not contact us again", which opts the lead out).
+**The link proves only that someone has the link** (it can be forwarded). On `/confirm-listing` the employer checks
+and corrects the job details, names who gives permission and gives that person's work email: their own address at
+the same business domain, or, when we wrote to a personal mailbox (Gmail, Yahoo, Outlook, Rediffmail and similar),
+exactly that address. They confirm, or decline (optionally "do not contact us again", which opts the lead out).
 
-Needs action shows each listing with owner, deadline and exceptions: **Reminder due** after 3 days without an
-answer ("Prepare reminder" makes a new link; the old one stops working), **Expired** after 14 days, and **Decision
-overdue** when a confirmed listing waits more than 2 days for you.
+**Verify the exact work email.** The named person then signs in to a KaamSetu employer account whose verified email
+is exactly that address (or creates one and confirms the sign-up email) and presses **Yes, I gave this permission**
+on the employer home. Nobody else can verify it: not the inbox that received the link, not a colleague at the same
+domain, not an unverified sign-up.
 
-## 4. Approve and publish
-**Approve and publish** is possible only after the employer's recorded permission. It creates (or reuses, for the
-same email domain) a verified company with a domain verification record, publishes the job with the confirmed
-details (shift and area in the description, closes after the hire-by date), marks the lead onboarded and invites the
-permission giver's work email to the company. The first person to accept becomes the company owner and can then add
-colleagues. **Withhold** (with a reason) stops a listing at any point before publication.
+Needs action shows each listing with owner, deadline and exceptions: **Waiting to verify**, **Reminder due** after
+3 days without an answer ("Prepare reminder" makes a new link; the old one stops working), **Expired** after 14 days,
+and **Decision overdue** when a verified listing waits more than 2 days for you.
+
+## 4. Approve and publish (founder)
+Available only after the work email is verified. Email checks do not prove authority, so before publishing you
+check that the person may hire for the company (for example, call the number on the company website) and record how,
+then tick the authority box. For a personal mail domain you must also enter the company's GSTIN or CIN; personal
+domains never create a domain verification and never link two employers to one company. Business domains get a
+domain verification record that names the verified email and your authority note.
+
+Publishing creates (or reuses, for the same business domain) the verified company, publishes the job with the
+confirmed details (shift and area in the description, closes after the hire-by date), marks the lead onboarded and
+creates **one owner invitation bound to the verified person** (their account and email). Only that person can accept
+it, once, from their employer home; the company row is locked during acceptance, so concurrent clicks cannot create
+two owners, and a forwarded invitation is useless to anyone else. Ordinary team invitations never create an owner.
+A later listing for a company that already has an owner creates no new owner invitation. **Withhold** (with a
+reason) stops a listing at any point before publication.
 
 ## Limits and decisions
 - Real outreach and publication for real employers are on hold with the pilot. Everything above is proven in
   staging with synthetic data (`tests/db/onboarding.test.mjs`, `e2e/confirm-listing.spec.ts`, `e2e/live/operations.spec.ts`).
 - LinkedIn, Naukri and Indeed imports remain out of scope until a documented, permitted interface is available at
   no cost.
-- The employer confirmation wording (`2026-12-10-listing-v1`) is part of the lawyer review.
+- The employer confirmation wording (`2026-12-10-listing-v2`) is part of the lawyer review.
