@@ -2,7 +2,7 @@
 
 ## Current shared status 9 December 2026 IST
 
-**Current phase:** Phase C in the [Kiro execution handoff](docs/KIRO_AUTOMATION_HANDOFF.md). Content tracking is merged after a verified production migration. Verified employer invitations are in staging and are synced with main for fresh CI. Phase B onboarding is live. Real outreach, social publication tests, the pilot and store publication are deferred.
+**Current phase:** Phase D (closing and billing) in staging, per the [Kiro execution handoff](docs/KIRO_AUTOMATION_HANDOFF.md). Phases B and C are live in production (`bb87a82`). Real outreach, live invoicing, the pilot and store publication are on hold. Social posting stays manual.
 
 | Area | Verified status and remaining work |
 | --- | --- |
@@ -15,6 +15,27 @@
 | Founder scope | Play Store, App Store and the real-employer pilot are deferred. Fee and replacement terms are subject to written employer agreement. Use owned test accounts and staging fixtures for further proof. |
 
 Fetch GitHub before resuming in either tool. Update this file, phase PRs and evidence after meaningful progress. The older local Cloudflare Worker prototype and unpushed migration are superseded by the merged Supabase path. They remain in the original checkout and are not part of this handoff. The public repository holds project code and sanitized evidence. Keep private leads, adviser correspondence, CRM exports and credentials outside it.
+
+## Phase D — closing and billing (Kiro, started 11 Dec 2026 03:15 IST; staging only)
+
+### Production evidence from the scheduled workers (read 11 Dec 2026 03:18 IST, worker logs only)
+- **Fresh vacancy import: verified in production.** On `ee1ea09` (after the Phase B feeds), runs [48578001969](https://github.com/Rish866/KaamSetu/actions/runs/48578001969), [48581284461](https://github.com/Rish866/KaamSetu/actions/runs/48581284461) and [48584357280](https://github.com/Rish866/KaamSetu/actions/runs/48584357280) logged `sourcing_feeds_scanned` 4 + 4 + 1 with `sourcing_openings_seen` 20 + 48 + 4 and `sourcing_openings_dated_30d` 5 + 12 + 1. On `bb87a82`, [run 48605071141](https://github.com/Rish866/KaamSetu/actions/runs/48605071141) scanned the 10th feed (35 regional openings, 7 dated in the last 30 days). No `sourcing_feed_retries`. All 10 feeds have a daily scan; the counters show openings seen in the covered cities, not how many were new rows.
+- **CRM reply capture: still unverified.** All 18 runs on `bb87a82` (10 Dec 17:30 → 21:45 UTC) logged `mail_connected=1, mail_inbox_checked=1, mail_sending_disabled=1, mail_watching=0`, and none logged `mail_events_recorded`. No contact has been marked as sent, so there is nothing to watch. This needs one real, founder-sent email and a reply, which is on hold with real outreach.
+- Invitation reminders and overdue notices: 0 in all 18 runs (no real invitations).
+
+### PR #PR_E — one journey from sourced vacancy to one invoice draft
+- Migration `202612170001_closing_billing.sql` reuses the listings, invitations, applications, interviews, hiring milestones, employer fee terms and invoice drafts. New: `private.offer_terms` (annual CTC, employer-recorded with the offer, locked at joining), `ops_invoices.application_id` (unique), `set_offer_ctc`, `ops_closing_state`, `ops_hire_timeline`, `ops_closing_action('invoice')`, and `company_hires` (an employer's own hires; invoices only once marked sent). A trigger mirrors milestones into the employer contact's CRM history.
+- Invoice rules: hired; CTC recorded; joining confirmed (counterparty, auto or admin); 30 days elapsed and day 30 confirmed; no no-show or early exit; terms saved with where they were agreed in writing. Amount = CTC × the saved fee %. One draft per hire; a retry returns it. 8.33% appears only as the suggested value.
+- UI: Admin → Business Operations → **Closing & billing** (ready / in progress / all, blockers, full history, Prepare invoice draft). Employer offer box: **Record offered CTC**. Fee terms form: 8.33 placeholder and a required "where agreed in writing" note.
+- Staging proof, `tests/db/closing.test.mjs` (4 tests, real functions only, synthetic data):
+  - Journey: hand-added vacancy → CRM lead → draft → manual send → synced reply → permission link → employer confirms → verified work email → founder publishes → verified owner → verified invitation accepted → shortlisted → interview confirmed → offer + CTC → accepted → joining confirmed (35 days ago) → day 30 confirmed. Missing terms, then unwritten terms, block the invoice; written 8.33% terms produce one ₹34,986 draft.
+  - Retries return the same number and a second row is refused. The timeline covers every step from "Vacancy found" to the invoice, and the CRM shows the milestones and the invoice.
+  - Blocked cases: withdrawal after acceptance, departure before day 30, joined 10 days ago, joining pending, day 30 pending, no CTC, hired but not joined. Day 30 cannot be reported early.
+  - A direct application follows the same rules, and its CTC locks after joining.
+  - Isolation: a second employer cannot set the CTC, read `company_hires`, see milestones (RLS) or report on another employer's hire. Employers and candidates cannot reach the closing state, invoicing, the timeline or invoice rows. The employer sees its invoice only after it is marked sent.
+  - Live-stack spec: a hire reaches day 30 through the real functions; Admin's Closing & billing shows the CTC and full history, prepares one ₹24,990 draft, and a retry creates nothing.
+- Local results: lint, typecheck, unit 41, workers 10, db 192, web build, browser 66.
+- Not done: production dry-run and apply (owner approvals), CA-approved invoice format, real invoicing (on hold).
 
 ## Phase C — content and candidate acquisition (Kiro, started 10 Dec 2026 IST; staging only)
 

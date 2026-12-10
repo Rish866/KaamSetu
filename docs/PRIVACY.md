@@ -94,6 +94,10 @@ See docs/OPERATIONS.md section 5. **[LEGAL]** confirm DPDP Board and CERT-In rep
 * Accepting an invitation shares the candidate's profile with that employer for that opening only. Phone and email are shared only with a separate tick for that opening, and each view is logged. Withdrawing ends the application and stops contact sharing. Reminder emails are optional mail.
 * **[LEGAL]** wording of the per-opening contact consent; whether the global contact-sharing consent and the per-opening consent should be merged in the notice.
 
+## Closing and billing (added 2026-12-11, migration 202612170001)
+* The employer records the offered annual CTC for a hire; it is used only for the employer's invoice draft. Invoice drafts carry the candidate's name, role, joining date and CTC and are kept as financial records. The employer sees an invoice only after it is marked sent; the candidate is never invoiced.
+* **[LEGAL/CA]** fee terms and invoice format (GST), retention of invoices after account deletion.
+
 ## Items that need legal approval before public launch (consolidated)
 1. **Grievance contact:** name of the Grievance Officer / Data Protection contact, postal address, response time (privacy@getkaamsetu.in works since 2026-11-24).
 2. **Retention periods:** values in `public.retention_policies` (180/90/365/1095 days) and a policy for inactive accounts (none automated).
