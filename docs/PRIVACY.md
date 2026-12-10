@@ -86,6 +86,10 @@ See docs/OPERATIONS.md section 5. **[LEGAL]** confirm DPDP Board and CERT-In rep
 * A published listing creates a verified company record (domain verification only for business domains; GSTIN or CIN for personal mail domains) and one owner invitation that only the verified person can accept.
 * **[LEGAL]** permission wording on the confirmation page; whether a business-email link is sufficient verification for publishing on the employer's behalf; retention of declined listings.
 
+## Tracked job links (added 2026-12-10, migration 202612150001)
+* A job link shared in a KaamSetu post carries an 8-character campaign code. The candidate's browser stores the code locally for up to 30 days; after the candidate applies to that job, KaamSetu records which post the application came from. No visit, click, device or advertising identifier is collected.
+* **[LEGAL]** whether the privacy notice needs a line on campaign attribution.
+
 ## Items that need legal approval before public launch (consolidated)
 1. **Grievance contact:** name of the Grievance Officer / Data Protection contact, postal address, response time (privacy@getkaamsetu.in works since 2026-11-24).
 2. **Retention periods:** values in `public.retention_policies` (180/90/365/1095 days) and a policy for inactive accounts (none automated).

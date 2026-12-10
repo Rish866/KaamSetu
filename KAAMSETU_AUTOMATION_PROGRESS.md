@@ -16,6 +16,18 @@
 
 Fetch GitHub before resuming in either tool. Update this file, phase PRs and evidence after meaningful progress. The older local Cloudflare Worker prototype and unpushed migration are superseded by the merged Supabase path. They remain in the original checkout and are not part of this handoff. The public repository holds project code and sanitized evidence. Keep private leads, adviser correspondence, CRM exports and credentials outside it.
 
+## Phase C — content and candidate acquisition (Kiro, started 10 Dec 2026 IST; staging only)
+
+### PR #PR_C (stacked on PR #55) — job Reels, captions, tracked links and applications per post
+- Migration `202612150001_job_content.sql`: `private.ops_campaigns` (one per job, language and channel; own 8-character code; caption with the tracked link; receipt) and `private.ops_campaign_applications`; admin `ops_content_state` / `ops_content_action` (prepare, approve in batches, withhold, record-post, retire); candidate `record_campaign_application`.
+- Scripts come only from the employer-confirmed listing (title, area and city, salary in ₹ with lakh for annual, shift), in English, Hindi and Hinglish. The existing cloud video worker renders 1080 × 1920 video with subtitles, thumbnail and caption; campaign status follows its video task, including approvals from Review.
+- Posting: Instagram and LinkedIn company-page APIs need account grants and app review, so posting is manual. The founder records the post link as the receipt. Duplicate links across videos are refused, and replacing a link needs an explicit Correct.
+- Applications per post: the browser keeps the code through sign-in (`src/lib/attribution.ts`, local storage only). After a real application to that job, made after the visit and within 30 days, it is counted once. No clicks or visits are tracked.
+- Admin → Business Operations → **Content**; candidate home "Continue to the job you opened".
+- Staging proof: `tests/db/content.test.mjs` (6 tests: access, scripts per language incl. annual lakh and no empty shift line, render success/failure and retry, batch approval, approval from Review, receipts, attribution rules, closed job, withhold/retire), `tests/unit/attribution.test.ts`, and a live-stack spec (signed-out tracked link → sign-up → Open job → apply → counted for that post).
+- Local results: lint, typecheck, unit 41, workers 10, db 179, web build, browser 66.
+- Not done yet in Phase C: verified-employer invitations driven by candidate consent (next slice), and any social API publishing (needs the founder's account grants).
+
 ## Phase B — sourcing and employer onboarding (Kiro, started 10 Dec 2026 16:25 IST)
 
 ### Phase A production result (recorded by Codex, 10 Dec 2026)
