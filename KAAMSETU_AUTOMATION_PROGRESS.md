@@ -27,6 +27,7 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
 - Staging proof: `tests/db/content.test.mjs` (6 tests: access, scripts per language incl. annual lakh and no empty shift line, render success/failure and retry, batch approval, approval from Review, receipts, attribution rules, closed job, withhold/retire), `tests/unit/attribution.test.ts`, and a live-stack spec (signed-out tracked link → sign-up → Open job → apply → counted for that post).
 - Local results: lint, typecheck, unit 41, workers 10, db 179, web build, browser 66.
 - **Refresh, 11 Dec 2026:** PR #56 now targets `main`. `main` (`ee1ea09`, the #55 merge) was merged into the branch with no conflicts. The live content spec now runs the **real cloud video worker** (`scripts/workers/run.mjs --task ops`, FFmpeg + eSpeak NG installed in the CI local-stack job from the same Ubuntu packages as the scheduled workers) on an employer-approved published listing. It checks the 1080 × 1920 render and the four stored files (video, subtitles, thumbnail, caption), then Admin batch approval and the manual post receipt. After that: signed-out tracked link → sign-up → Open job → apply → counted once; the browser forgets the code. A duplicate callback, a job mismatch and an expired visit add nothing, and the closed job blocks new content and shows "Job closed".
+<<<<<<< HEAD
 - Not done yet in Phase C: social API publishing (needs the founder's account grants).
 
 ### [PR #57](https://github.com/Rish866/KaamSetu/pull/57) (linked to PR #56) — verified employer invitations
@@ -34,6 +35,11 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
 - UI: Employer → Discover invite dialog asks for the shift and response days and lists the invitations for the job (name after acceptance, contact only with per-opening consent). Candidate → Applications shows the facts, the "also share my phone and email" choice, and Withdraw. Admin → Business Operations → Invitations shows the CRM history without candidate identity.
 - Staging proof: `tests/db/verified-invitations.test.mjs` (6 tests) covers opted-in only, the shift and response-day rules, duplicate invitations, two employers unable to reach each other's records, candidates unable to use employer functions, profile-but-not-contact consent, contact with consent (logged), withdrawal stopping both, decline sharing nothing, closed and stale jobs, one reminder and one overdue notice mirrored into the CRM, the employer clearing overdue by deciding, and unchanged marketplace invitations. A live-stack spec runs the candidate and employer screens: facts shown → accept with contact sharing → employer reveals contact → withdraw → employer sees Withdrawn, with no name or contact.
 - Local results: lint, typecheck, unit 41, workers 10, db 185, web build, browser 66.
+- **Staging passed on `c10c77b`:** [CI 48585044018](https://github.com/Rish866/KaamSetu/actions/runs/48585044018), all 7 jobs green. The live-stack job ran the verified invitation spec and the real-worker content spec; 43 live specs passed. The real-Postgres job ran the 6 invitation tests. Not merged and not in production.
+=======
+- **Staging passed on `bef5b6a`:** [CI 48583442490](https://github.com/Rish866/KaamSetu/actions/runs/48583442490), all 7 jobs green. The live-stack job ran `content: render with the real worker, approve, record the post, then a tracked link leads to one counted application` in 16.3 s; 42 live specs passed. Not merged and not in production.
+- Not done yet in Phase C: verified-employer invitations driven by candidate consent (next slice), and any social API publishing (needs the founder's account grants).
+>>>>>>> feat/phase-c-job-content
 
 ## Phase B — sourcing and employer onboarding (Kiro, started 10 Dec 2026 16:25 IST)
 
