@@ -71,7 +71,7 @@ test('the existing video queue renders them; batch approval takes only rendered 
     if (t.payload.title.startsWith('Operations Manager')) { opsTask = t; continue; }
     if (t.payload.language === 'hinglish') { await svc(`select public.ops_video_finish($1, false, null, 'ffmpeg failed')`, [t.id]); continue; }
     await svc(`select public.ops_video_finish($1, true, $2::jsonb)`, [t.id, JSON.stringify({ files: [`${t.id}/video.mp4`, `${t.id}/subtitles.srt`, `${t.id}/thumbnail.jpg`, `${t.id}/caption.txt`],
-      resolution: '1080x1920', duration: 18.2, title: t.payload.title, language: t.payload.language })]);
+      resolution: '1080 × 1920', duration: 18.2, title: t.payload.title, language: t.payload.language })]);
   }
   let s = await state();
   const st = Object.fromEntries(s.campaigns.filter((c) => c.title === 'Warehouse Supervisor').map((c) => [c.language, [c.status, c.video_state]]));
