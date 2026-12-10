@@ -2,7 +2,7 @@
 
 ## Current shared status 9 December 2026 IST
 
-**Current phase:** Phase C in the [Kiro execution handoff](docs/KIRO_AUTOMATION_HANDOFF.md), staging only. Phase B is merged and in production (see below). Phase A is merged and verified in production except live vacancy import and live reply capture. The first three sourcing and closing feature slices are merged. The history below records earlier milestones.
+**Current phase:** Phase C in the [Kiro execution handoff](docs/KIRO_AUTOMATION_HANDOFF.md). Content tracking is merged after a verified production migration. Verified employer invitations are in staging and are synced with main for fresh CI. Phase B onboarding is live. Real outreach, social publication tests, the pilot and store publication are deferred.
 
 | Area | Verified status and remaining work |
 | --- | --- |
@@ -28,6 +28,8 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
 - Local results: lint, typecheck, unit 41, workers 10, db 179, web build, browser 66.
 - **Refresh, 11 Dec 2026:** PR #56 now targets `main`. `main` (`ee1ea09`, the #55 merge) was merged into the branch with no conflicts. The live content spec now runs the **real cloud video worker** (`scripts/workers/run.mjs --task ops`, FFmpeg + eSpeak NG installed in the CI local-stack job from the same Ubuntu packages as the scheduled workers) on an employer-approved published listing. It checks the 1080 × 1920 render and the four stored files (video, subtitles, thumbnail, caption), then Admin batch approval and the manual post receipt. After that: signed-out tracked link → sign-up → Open job → apply → counted once; the browser forgets the code. A duplicate callback, a job mismatch and an expired visit add nothing, and the closed job blocks new content and shows "Job closed".
 - **Staging passed on `bef5b6a`:** [CI 48583442490](https://github.com/Rish866/KaamSetu/actions/runs/48583442490), all 7 jobs green. The live-stack job ran `content: render with the real worker, approve, record the post, then a tracked link leads to one counted application` in 16.3 s; 42 live specs passed. Not merged and not in production.
+- **Read-only production dry-run: passed** on `ce2619f` ([run 48594472813](https://github.com/Rish866/KaamSetu/actions/runs/48594472813), 10 Dec 2026 22:04 IST). Ref: `feat/phase-c-job-content @ ce2619f784a6`. The only planned migration was `202612150001_job_content.sql`. Pre-flight checks and the dry run passed; backup and apply were skipped as expected. Warnings: the Supabase CLI notice that `--linked` is deprecated (`--remote` in v4), and GitHub's Node.js 20 → 24 action runtime notice. Neither affects the result. The earlier waiting run 48590697233 was cancelled without running.
+- **Content tracking production:** [apply 48594903144](https://github.com/Rish866/KaamSetu/actions/runs/48594903144) verified encrypted backup artifact 16429911553, applied only `202612150001_job_content.sql`, and passed the production catalog and public API checks. [PR #56](https://github.com/Rish866/KaamSetu/pull/56) passed [CI 48595039927](https://github.com/Rish866/KaamSetu/actions/runs/48595039927) and merged at `2384a98`. Social posting remains manual.
 - Not done yet in Phase C: social API publishing (needs the founder's account grants).
 
 ### [PR #57](https://github.com/Rish866/KaamSetu/pull/57) (linked to PR #56) — verified employer invitations
