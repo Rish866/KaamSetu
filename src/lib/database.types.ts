@@ -1147,6 +1147,10 @@ export type Database = {
       ops_action: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_email text) => jsonb */
       ops_lead_history: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p jsonb) => jsonb */
+      ops_listing_action: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
+      ops_listing_state: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_client_id text, p_client_secret text, p_refresh_token text, p_account_id text, p_from text, p_dc text DEFAULT 'in'::text) => boolean */
       ops_mail_connect: { Args: Record<string, unknown>; Returns: unknown };
       /** () => boolean */
