@@ -10,11 +10,13 @@ type Feed = {id: string; provider: string; slug: string; company: string; career
   last_success: string | null; last_error: string | null; next_scan: string};
 type Opening = {id: string; company: string; title: string; location: string; source: string; posted_on: string | null;
   last_seen: string; closed_at: string | null; active: boolean; recently_checked: boolean; contact_email: string | null; contact_source: string | null;
-  draft_id: string | null; draft_state: string | null; lead_status: string | null};
-type SourcingState = {feeds: Feed[]; openings: Opening[]};
+  draft_id: string | null; draft_state: string | null; lead_status: string | null; provider?: string};
+type Intake = {id: string; url: string; company: string; provider: string; created_at: string; opening_id: string | null; title: string | null; status: string};
+type SourcingState = {feeds: Feed[]; openings: Opening[]; intakes?: Intake[]};
 type SourcingAction = (body: Record<string, unknown>, message: string) => Promise<boolean>;
 const providers = [{id: 'greenhouse', label: 'Greenhouse'}, {id: 'lever', label: 'Lever'}];
-const filters = [{id: 'fresh', label: 'Last 30 days'}, {id: 'undated', label: 'Date unverified'}, {id: 'inactive', label: 'Other openings'}, {id: 'feeds', label: 'Manage feeds'}];
+const filters = [{id: 'fresh', label: 'Last 30 days'}, {id: 'undated', label: 'Date unverified'}, {id: 'inactive', label: 'Other openings'}, {id: 'add', label: 'Add a vacancy'}, {id: 'feeds', label: 'Manage feeds'}];
+const intakeLabel: Record<string, string> = {waiting: 'Waiting for the next check (up to 15 minutes)', imported: 'Imported', closed: 'No longer listed', 'not-found': 'Not found in Mumbai, Navi Mumbai, Thane or Pune', retrying: 'Feed unavailable, retrying'};
 const newFeed = {provider: 'greenhouse', slug: '', company: '', careers_url: ''};
 
 export function EmployerSourcing({ today, paused, onDraftPrepared }: {today: string; paused: boolean; onDraftPrepared: () => Promise<void>}) {
@@ -51,7 +53,8 @@ export function EmployerSourcing({ today, paused, onDraftPrepared }: {today: str
     {message && <Banner tone={message.tone}>{message.text}</Banner>}
     <Chips options={filters} selected={[tab]} onToggle={setTab} />
     <StateView loading={sourcing.loading} error={sourcing.error} onRetry={sourcing.reload}>
-      {sourcing.data && (tab === 'feeds' ? <Feeds feeds={sourcing.data.feeds} act={act} busy={busy} /> : <>
+      {sourcing.data && (tab === 'feeds' ? <Feeds feeds={sourcing.data.feeds.filter(f => f.provider !== 'manual')} act={act} busy={busy} />
+        : tab === 'add' ? <AddVacancy intakes={sourcing.data.intakes ?? []} act={act} busy={busy} today={today} /> : <>
         {sourcing.data.feeds.length === 0 && <Card><Text style={styles.muted}>Add a published employer career feed to start daily sourcing.</Text></Card>}
         {sourcing.data.feeds.length > 0 && !sourcing.data.openings.some(o => category(o) === tab) && <Card><Text style={styles.muted}>No openings in this view.</Text></Card>}
         {sourcing.data.openings.filter(o => category(o) === tab).map(o => <OpeningCard key={o.id} opening={o} act={act}
@@ -84,6 +87,34 @@ function Feeds({ feeds, act, busy }: {feeds: Feed[]; act: SourcingAction; busy: 
   </>;
 }
 
+function AddVacancy({ intakes, act, busy, today }: {intakes: Intake[]; act: SourcingAction; busy: boolean; today: string}) {
+  const [url, setUrl] = useState(''); const [company, setCompany] = useState('');
+  const blank = {url:'',company:'',title:'',location:'',posted_on:today};
+  const [m, setM] = useState(blank);
+  return <>
+    <Card style={styles.gap}>
+      <SectionHead title="Paste a Greenhouse or Lever job link" sub="KaamSetu registers the employer's public board and confirms the job on the next check, with its city and posting date." />
+      <Field label="Job link (https://)" value={url} onChangeText={setUrl} autoCapitalize="none" placeholder="https://jobs.lever.co/company/…" />
+      <Field label="Employer name (for a new board)" value={company} onChangeText={setCompany} />
+      <PrimaryButton label="Add job link" disabled={busy || !url.trim()} onPress={async () => { if (await act({action:'intake-url',url,company},'Link saved. It is checked within 15 minutes.')) { setUrl(''); setCompany(''); } }} />
+    </Card>
+    <Card style={styles.gap}>
+      <SectionHead title="Add a vacancy from the employer's own page" sub="Use the employer's careers page or job post. Job-board sites (LinkedIn, Naukri, Indeed) are not accepted as sources without their permission." />
+      <Row><Field label="Employer" value={m.company} onChangeText={company => setM({...m,company})} /><Field label="Job title" value={m.title} onChangeText={title => setM({...m,title})} /></Row>
+      <Row><Field label="Location" value={m.location} onChangeText={location => setM({...m,location})} placeholder="Vashi, Navi Mumbai" />
+        <Field label="Posted on (YYYY-MM-DD, if shown)" value={m.posted_on} onChangeText={posted_on => setM({...m,posted_on})} /></Row>
+      <Field label="Job page (https://)" value={m.url} onChangeText={u => setM({...m,url:u})} autoCapitalize="none" />
+      <PrimaryButton label="Add vacancy" disabled={busy || !m.url.trim() || !m.company.trim() || !m.title.trim() || !m.location.trim()}
+        onPress={async () => { if (await act({action:'intake-manual',...m},'Vacancy added. It is listed under Last 30 days or Date unverified.')) setM(blank); }} />
+    </Card>
+    {intakes.length > 0 && <Card style={styles.gap}><SectionHead title="Recent job links" />
+      {intakes.map(i => <View key={i.id}><Text style={styles.title}>{i.title ?? i.company}</Text>
+        <Text style={styles.muted}>{intakeLabel[i.status] ?? labelize(i.status)} · {timeAgo(i.created_at)}</Text>
+        <Text style={styles.link} onPress={() => Linking.openURL(i.url)}>{i.url}</Text></View>)}
+    </Card>}
+  </>;
+}
+
 function OpeningCard({ opening, act, canPrepare }: {opening: Opening; act: SourcingAction; canPrepare: boolean}) {
   const [editing, setEditing] = useState(false);
   const [contact, setContact] = useState({email:'',contact_source:'',posted_on:''});
@@ -92,6 +123,9 @@ function OpeningCard({ opening, act, canPrepare }: {opening: Opening; act: Sourc
     <Text style={styles.muted}>{opening.posted_on ? `Posted ${opening.posted_on}` : 'Posting date unavailable'} · Checked {timeAgo(opening.last_seen)}</Text>
     <Row><Text style={styles.link} onPress={() => Linking.openURL(opening.source)}>Open original listing</Text>
       {opening.closed_at && <Pill>No longer listed</Pill>}{!opening.active && <Pill>Feed paused</Pill>}</Row>
+    {opening.provider === 'manual' && !opening.closed_at && <Row><Pill tone="neutral">Added by hand</Pill>
+      <PrimaryButton label="Still listed (re-checked today)" variant="ghost" onPress={() => act({action:'reconfirm',id:opening.id},'Re-check recorded.')} />
+      <PrimaryButton label="Mark closed" variant="ghost" onPress={() => act({action:'close-manual',id:opening.id},'Vacancy closed. Its draft is withheld.')} /></Row>}
     {opening.draft_id ? <>
       <Text style={styles.muted}>Draft: {labelize(opening.draft_state ?? 'recorded')} · CRM: {labelize(opening.lead_status ?? 'recorded')} · {opening.contact_email}</Text>
       {opening.contact_source && <Text style={styles.link} onPress={() => Linking.openURL(opening.contact_source!)}>Published business contact source</Text>}

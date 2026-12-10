@@ -125,3 +125,35 @@ test('an opted-in candidate is matched, allows sharing from Notifications, and o
   await card(page, name, 'Show details to share').getByRole('button', { name: 'Show details to share', exact: true }).click();
   await expect(page.getByText(new RegExp(email.replace(/[.+]/g, '\\$&')))).toBeVisible();
 });
+
+test('Listings: the admin prepares a permission email, the employer confirms through the link, the admin publishes the job', async ({ page }) => {
+  await signIn(page, 'admin', { email: env.adminEmail }, env.adminPassword); await expectPortal(page, 'admin');
+  await page.getByRole('link', { name: /Business Operations/ }).first().click();
+  await btn(page, 'Listings').click();
+  await btn(page, 'Ask an employer').click();
+  await page.getByRole('textbox', { name: 'Find the employer contact', exact: true }).fill(leadEmail);
+  await page.getByRole('button', { name: new RegExp(`^${company} · `) }).click();
+  await expect(page.getByRole('textbox', { name: 'Job title', exact: true })).toHaveValue('Warehouse Associate');
+  await btn(page, 'Prepare permission email').click();
+  await expect(page.getByText(/Permission email prepared/)).toBeVisible();
+  const text = await page.getByText(/confirm-listing\?t=/).innerText();
+  const token = /confirm-listing\?t=([0-9a-f]{64})/.exec(text)?.[1];
+  expect(token).toBeTruthy();
+  // The employer's side runs in the listing-confirm Edge Function (service role); call the same database function.
+  const fillBy = (await db.query(`select (private.ops_today() + 20)::text d`)).rows[0].d;
+  const domain = leadEmail.split('@')[1];
+  const r = await db.query('select public.ops_listing_submit($1, $2::jsonb) s', [token, JSON.stringify({ decision: 'confirm', permission: 'true',
+    name: 'QA Employer', designation: 'HR Manager', work_email: `hr-${run}@${domain}`,
+    details: { company, legal_name: `${company} Private Limited`, title: 'Warehouse Associate', city: 'Navi Mumbai', salary_min: 18000, salary_max: 22000,
+      salary_period: 'monthly', shift: 'Day shift 9 to 6', work_mode: 'onsite', employment_type: 'full_time', vacancies: 2, fill_by: fillBy,
+      description: 'Receive, store and dispatch goods at the Taloja warehouse; scanner and stock-count experience preferred.' } })]);
+  expect(r.rows[0].s).toBe('confirmed');
+  await page.reload();
+  await btn(page, 'Listings').click();
+  await expect(page.getByText('Permission: QA Employer, HR Manager', { exact: false })).toBeVisible({ timeout: 20_000 });
+  await card(page, 'Permission: QA Employer', 'Approve and publish').getByRole('button', { name: 'Approve and publish', exact: true }).click();
+  await expect(page.getByText(/Published\. The employer is invited/)).toBeVisible();
+  const job = (await db.query(`select j.status::text, private.job_is_public(j.id) pub from private.ops_listings li join public.jobs j on j.id = li.job_id
+                               where li.email = $1 order by li.updated_at desc limit 1`, [leadEmail])).rows[0];
+  expect(job).toEqual({ status: 'published', pub: true });
+});

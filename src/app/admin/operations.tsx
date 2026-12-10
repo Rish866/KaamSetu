@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { AppShell } from '../../components/AppShell';
 import { EmployerComms } from '../../components/EmployerComms';
+import { EmployerListings } from '../../components/EmployerListings';
 import { EmployerSourcing } from '../../components/EmployerSourcing';
 import { Placements } from '../../components/Placements';
 import { Banner, Chips, Field, Row, SectionHead, StateView, unwrap, useLoad } from '../../components/kit';
@@ -58,11 +59,12 @@ export default function OperationsScreen() {
           <Metric label="Employer leads" value={`${s.leads.length}`} icon="business-outline" />
           <Metric label="Failed" value={`${count('failed')}`} icon="alert-circle-outline" />
         </View>
-        <Chips options={[['review', 'Review'], ['sourcing', 'Sourcing'], ['leads', 'Leads'], ['email', 'Email & CRM'], ['closing', 'Candidates & closing'], ['new', 'New work'], ['records', 'Costs & activity']].map(([id, label]) => ({ id, label }))} selected={[section]} onToggle={setSection} />
+        <Chips options={[['review', 'Review'], ['sourcing', 'Sourcing'], ['leads', 'Leads'], ['email', 'Email & CRM'], ['listings', 'Listings'], ['closing', 'Candidates & closing'], ['new', 'New work'], ['records', 'Costs & activity']].map(([id, label]) => ({ id, label }))} selected={[section]} onToggle={setSection} />
         {section === 'review' && <Review tasks={s.tasks} paused={s.paused} act={act} onError={(text) => setMsg({ tone: 'error', text })} />}
         {section === 'leads' && <Leads leads={s.leads} today={s.today} act={act} />}
         {section === 'sourcing' && <EmployerSourcing today={s.today} paused={s.paused} onDraftPrepared={ops.reload} />}
         {section === 'email' && <EmployerComms leads={s.leads} onChanged={ops.reload} />}
+        {section === 'listings' && <EmployerListings />}
         {section === 'closing' && <Placements leads={s.leads} />}
         {section === 'new' && <NewWork agents={s.agents} today={s.today} act={act} />}
         {section === 'records' && <Records state={s} act={act} />}
