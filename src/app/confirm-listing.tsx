@@ -11,13 +11,13 @@ import { colors } from '../theme';
 // confirms or declines. Nothing is published until the employer confirms AND the KaamSetu team approves.
 type Details = { company?: string; legal_name?: string; title?: string; city?: string; locality?: string; salary_min?: number; salary_max?: number;
   salary_period?: string; shift?: string; work_mode?: string; employment_type?: string; vacancies?: number; fill_by?: string; skills?: string[]; description?: string };
-type Listing = { status: string; expires_at: string; contact: string; company: string; details: Details; cities: string[] };
+type Listing = { status: string; expires_at: string; contact: string; company: string; details: Details; cities: string[]; personal_domain?: boolean; verify_email?: string | null };
 
 const modes = [{ id: 'onsite', label: 'On-site' }, { id: 'hybrid', label: 'Hybrid' }, { id: 'remote', label: 'Remote' }];
 const types = [{ id: 'full_time', label: 'Full-time' }, { id: 'part_time', label: 'Part-time' }, { id: 'contract', label: 'Contract' }, { id: 'internship', label: 'Internship' }];
 const periods = [{ id: 'monthly', label: 'Per month' }, { id: 'annual', label: 'Per year' }];
 const done: Record<string, string> = {
-  confirmed: 'Thank you. Your confirmation is recorded. The KaamSetu team will review and publish the job, then email you an invitation to manage it.',
+  confirmed: 'Thank you. Your answers are recorded.',
   published: 'This job is published on KaamSetu. Check your email for the invitation to manage it.',
   declined: 'Thank you for letting us know. Nothing will be published.',
   withheld: 'This listing is no longer open for confirmation.',
@@ -77,6 +77,12 @@ export default function ConfirmListing() {
       {error && <Banner tone="error">{error}</Banner>}
       {!listing && !error && <Text style={styles.p}>Loading…</Text>}
       {status && <Banner tone={status === 'confirmed' || status === 'published' ? 'success' : 'info'}>{done[status] ?? 'This listing has been answered.'}</Banner>}
+      {status === 'confirmed' && (listing?.verify_email || who.work_email) && <View style={{ gap: 8 }}>
+        <Text style={styles.h}>Next: verify your work email</Text>
+        <Text style={styles.p}>This link shows that you received our email, not who you are. To finish, {listing?.verify_email || who.work_email} signs in to a free KaamSetu employer account
+          (or creates one and confirms the email we send), then presses “Yes, I gave this permission” on the home page. The KaamSetu team then reviews and publishes the job.</Text>
+        <PrimaryButton label="Sign in or create an employer account" icon="log-in-outline" onPress={() => router.push('/login?role=employer')} />
+      </View>}
       {listing && !status && <>
         <Text style={styles.p}>KaamSetu would like to publish this opening for {listing.company}. Please check every detail, change anything that is not right,
           and confirm. Nothing is published until you confirm and our team approves it. This link was sent to {listing.contact} and works until {new Date(listing.expires_at).toLocaleDateString('en-IN')}.</Text>
@@ -102,7 +108,7 @@ export default function ConfirmListing() {
           <Row><Field label="Your name" value={who.name} onChangeText={(name) => setWho({ ...who, name })} />
             <Field label="Your designation" value={who.designation} onChangeText={(designation) => setWho({ ...who, designation })} /></Row>
           <Field label="Your work email" value={who.work_email} onChangeText={(work_email) => setWho({ ...who, work_email })} autoCapitalize="none" keyboardType="email-address"
-            hint={`Must be an address at ${listing.contact.split('@')[1]}. We will invite this address to manage the job on KaamSetu.`} />
+            hint={listing.personal_domain ? `Must be ${listing.contact}, the address we wrote to.` : `Must be your own address at ${listing.contact.split('@')[1]}. You will verify it by signing in to KaamSetu.`} />
           <Chips options={[{ id: 'yes', label: 'I am authorised to hire for this company and I allow KaamSetu to publish this job with these details' }]}
             selected={permission ? ['yes'] : []} onToggle={() => setPermission(!permission)} />
           <Text style={styles.small}>Job posts and employer accounts are free during the KaamSetu pilot. KaamSetu never charges candidates.</Text>

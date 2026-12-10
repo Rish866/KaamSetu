@@ -13,7 +13,7 @@ type Details = { company?: string; legal_name?: string; title: string; city: str
   salary_period?: string; shift?: string; work_mode?: string; employment_type?: string; vacancies?: number; fill_by?: string; skills?: string[]; description?: string };
 type Listing = { id: string; email: string; opening_id: string | null; company: string; lead_status: string; status: string; proposal: Details; confirmed: Details | null;
   permission: { name: string; designation: string; work_email: string; at: string } | null; expires_at: string; last_link_at: string; reminder_count: number;
-  reminder_due: boolean; deadline: string | null; overdue: boolean; owner: string | null; job_public: boolean; invitation: string | null; note: string | null; updated_at: string };
+  reminder_due: boolean; email_verified: boolean; personal_domain: boolean; deadline: string | null; overdue: boolean; owner: string | null; job_public: boolean; invitation: string | null; note: string | null; updated_at: string };
 type Contact = { email: string; company: string; status: string; role: string; location: string; openings: { id: string; title: string; location: string }[] };
 type State = { today: string; listings: Listing[]; contacts: Contact[] };
 type Prepared = { url: string; to: string; subject: string; text: string; expires_at: string };
@@ -104,15 +104,33 @@ function ListingCard({ l, act, onLink }: { l: Listing; act: (b: Record<string, u
     <Text style={styles.muted}>{[d.city, d.locality, money(d), d.shift, d.vacancies ? `${d.vacancies} vacancies` : null, d.fill_by ? `hire by ${d.fill_by}` : null].filter(Boolean).join(' · ')}</Text>
     <Text style={styles.muted}>Owner: {l.owner ?? '—'} · {l.email}{l.deadline ? ` · deadline ${ist(l.deadline)} IST` : ''} · updated {timeAgo(l.updated_at)}</Text>
     {l.permission && <Text style={styles.muted}>Permission: {l.permission.name}, {l.permission.designation} ({l.permission.work_email}) on {ist(l.permission.at)} IST</Text>}
+    {l.status === 'confirmed' && <Pill tone={l.email_verified ? 'teal' : 'saffron'}>{l.email_verified ? 'Work email verified by sign-in' : `Waiting for ${l.permission?.work_email} to sign in and verify`}</Pill>}
     {l.confirmed?.description && <Text style={styles.body}>{l.confirmed.description}</Text>}
     {l.status === 'published' && <Text style={styles.muted}>{l.job_public ? 'Live on KaamSetu' : 'Not visible (job closed or company suspended)'} · company invitation {l.invitation ?? 'accepted or expired'}</Text>}
     {l.note && <Text style={styles.muted}>Note: {l.note}</Text>}
-    {l.status === 'confirmed' && <Row><PrimaryButton label="Approve and publish" icon="checkmark" onPress={() => act({ action: 'publish', id: l.id }, 'Published. The employer is invited to manage the job.')} /></Row>}
+    {l.status === 'confirmed' && l.email_verified && <Publish l={l} act={act} />}
     {(l.status === 'awaiting' || l.status === 'expired') && <PrimaryButton label={l.status === 'expired' ? 'Send a new link' : 'Prepare reminder (new link)'} variant="secondary"
       onPress={() => onLink({ email: l.email, proposal: l.proposal, opening_id: l.opening_id })} />}
     {['awaiting', 'confirmed'].includes(l.status) && <Row><Field label="Reason to withhold" value={reason} onChangeText={setReason} maxLength={300} />
       <PrimaryButton label="Withhold" variant="ghost" disabled={reason.trim().length < 5} onPress={() => act({ action: 'withhold', id: l.id, reason }, 'Withheld.')} /></Row>}
   </Card>;
+}
+
+function Publish({ l, act }: { l: Listing; act: (b: Record<string, unknown>, ok: string) => Promise<unknown> }) {
+  const [checked, setChecked] = useState(false); const [note, setNote] = useState('');
+  const [idType, setIdType] = useState(l.personal_domain ? 'gstin' : ''); const [idValue, setIdValue] = useState('');
+  return <View style={{ gap: 8 }}>
+    <Text style={styles.muted}>The link and sign-in prove the email, not the authority of the person. Check it yourself (for example call the number on the company website) before publishing.</Text>
+    <Chips options={[{ id: 'yes', label: `I checked that ${l.permission?.name ?? 'this person'} may hire for ${l.company} and allow this publication` }]} selected={checked ? ['yes'] : []} onToggle={() => setChecked(!checked)} />
+    <Field label="How you checked (shown in the company verification record)" value={note} onChangeText={setNote} maxLength={300} />
+    {l.personal_domain && <Text style={styles.muted}>{l.email.split('@')[1]} is a personal mail domain, so it cannot verify the business. Enter the GSTIN or CIN of the company.</Text>}
+    <Row><Chips label={l.personal_domain ? 'Business identifier (required)' : 'Business identifier (optional)'} options={[...(l.personal_domain ? [] : [{ id: '', label: 'None' }]), { id: 'gstin', label: 'GSTIN' }, { id: 'cin', label: 'CIN' }]}
+      selected={[idType]} onToggle={setIdType} />
+      {idType !== '' && <Field label={idType === 'cin' ? 'CIN' : 'GSTIN'} value={idValue} onChangeText={setIdValue} autoCapitalize="characters" />}</Row>
+    <PrimaryButton label="Approve and publish" icon="checkmark" disabled={!checked || note.trim().length < 10 || (l.personal_domain && !idValue.trim())}
+      onPress={() => act({ action: 'publish', id: l.id, authority: true, authority_note: note, identifier_type: idType || null, identifier_value: idValue || null },
+        'Published. The person who gave permission can now accept company ownership from their employer home.')} />
+  </View>;
 }
 
 const styles = StyleSheet.create({

@@ -150,9 +150,20 @@ test('Listings: the admin prepares a permission email, the employer confirms thr
   expect(r.rows[0].s).toBe('confirmed');
   await page.reload();
   await btn(page, 'Listings').click();
+  await expect(page.getByText(`Waiting for hr-${run}@${domain} to sign in and verify`)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Approve and publish', exact: true })).toHaveCount(0);
+  // Her sign-in verification (verify_listing_email, covered in tests/db/onboarding.test.mjs) stands in here as a direct update.
+  await db.query(`update private.ops_listings set permission = permission || jsonb_build_object('email_verified_at', now(), 'verified_user_id',
+      (select id from public.profiles where email = $2)) where email = $1 and status = 'confirmed'`, [leadEmail, env.adminEmail]);
+  await page.reload();
+  await btn(page, 'Listings').click();
   await expect(page.getByText('Permission: QA Employer, HR Manager', { exact: false })).toBeVisible({ timeout: 20_000 });
-  await card(page, 'Permission: QA Employer', 'Approve and publish').getByRole('button', { name: 'Approve and publish', exact: true }).click();
-  await expect(page.getByText(/Published\. The employer is invited/)).toBeVisible();
+  const pub = card(page, 'Permission: QA Employer', 'Approve and publish');
+  await expect(pub.getByRole('button', { name: 'Approve and publish', exact: true })).toBeDisabled();
+  await pub.getByRole('button', { name: /I checked that QA Employer may hire/ }).click();
+  await pub.getByRole('textbox', { name: /How you checked/ }).fill('Called the company landline listed on its website.');
+  await pub.getByRole('button', { name: 'Approve and publish', exact: true }).click();
+  await expect(page.getByText(/Published\. The person who gave permission/)).toBeVisible();
   const job = (await db.query(`select j.status::text, private.job_is_public(j.id) pub from private.ops_listings li join public.jobs j on j.id = li.job_id
                                where li.email = $1 order by li.updated_at desc limit 1`, [leadEmail])).rows[0];
   expect(job).toEqual({ status: 'published', pub: true });

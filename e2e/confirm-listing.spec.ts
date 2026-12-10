@@ -35,7 +35,10 @@ test('the employer reviews the prefilled job, gives permission and confirms; onl
   await expect(page.getByText('Please describe the job in at least 50 characters.')).toBeVisible();
   await page.getByRole('textbox', { name: 'Job description', exact: true }).fill('Supervise inbound and outbound shifts and a team of 12 pickers at our Taloja warehouse.');
   await confirm.click();
-  await expect(page.getByText(/Your confirmation is recorded/)).toBeVisible();
+  await expect(page.getByText('Thank you. Your answers are recorded.')).toBeVisible();
+  await expect(page.getByText('Next: verify your work email')).toBeVisible();
+  await expect(page.getByText(/This link shows that you received our email, not who you are/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in or create an employer account', exact: true })).toBeVisible();
   const last = sent.at(-1)!;
   expect(last).toMatchObject({ action: 'submit', token, decision: 'confirm', permission: true, name: 'Priya Shah', designation: 'HR Manager', work_email: 'careers@bright.example' });
   expect((last.details as Record<string, unknown>).city).toBe('Navi Mumbai');
