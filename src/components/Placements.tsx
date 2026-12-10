@@ -174,11 +174,11 @@ function Billing({ state, leads, act }: { state: State; leads: Lead[]; act: Act 
     <Card style={{ gap: 10 }}>
       <SectionHead title="Fee terms agreed with an employer" sub="Enter only what the employer accepted in writing. Nothing is charged automatically; invoice drafts use these terms." />
       <LeadPicker leads={leads} value={f.email} onChange={(email) => setF({ ...f, email })} />
-      <Row><Field label="Fee, % of annual CTC" value={f.fee_percent} onChangeText={(fee_percent) => setF({ ...f, fee_percent })} keyboardType="decimal-pad" />
+      <Row><Field label="Fee, % of annual CTC" value={f.fee_percent} onChangeText={(fee_percent) => setF({ ...f, fee_percent })} keyboardType="decimal-pad" placeholder="8.33 (proposed)" hint="Enter only what the employer agreed in writing." />
         <Field label="Free replacement (days)" value={f.replacement_days} onChangeText={(replacement_days) => setF({ ...f, replacement_days })} keyboardType="number-pad" />
         <Field label="Payment due (days)" value={f.payment_days} onChangeText={(payment_days) => setF({ ...f, payment_days })} keyboardType="number-pad" />
         <Field label="Agreed on (YYYY-MM-DD)" value={f.agreed_on} onChangeText={(agreed_on) => setF({ ...f, agreed_on })} /></Row>
-      <Field label="Where it was agreed (e.g. email of 3 Dec)" value={f.note} onChangeText={(note) => setF({ ...f, note })} maxLength={500} />
+      <Field label="Where it was agreed in writing (required for invoices)" value={f.note} onChangeText={(note) => setF({ ...f, note })} maxLength={500} />
       <PrimaryButton label="Save terms" icon="save-outline" disabled={!f.email || !f.fee_percent.trim()} onPress={async () => {
         if (await act({ action: 'terms', email: f.email, fee_percent: num(f.fee_percent), replacement_days: num(f.replacement_days), payment_days: num(f.payment_days), agreed_on: f.agreed_on, note: f.note }, 'Terms saved.')) setF(blank); }} />
     </Card>

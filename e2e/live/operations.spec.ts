@@ -278,6 +278,56 @@ test('verified invitation: the candidate sees the facts, accepts with contact sh
   await expect(emp.getByRole('button', { name: 'Show phone and email', exact: true })).toHaveCount(0);
 });
 
+// Phase D: a hire at the onboarded employer reaches day 30 through the real functions; Admin prepares one invoice draft.
+test('closing: hire, verified joining and day 30 lead to one invoice draft from Admin, with the full history', async ({ browser }) => {
+  const who = async (email: string) => (await db.query('select id from public.profiles where email = $1', [email])).rows[0].id as string;
+  const asUser = async (uid: string, sql: string, params: unknown[] = []) => {
+    const c = await db.connect();
+    try {
+      await c.query('begin'); await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]);
+      const r = await c.query(sql, params); await c.query('commit'); return r.rows[0]?.r;
+    } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+  };
+  const admin = await who(env.adminEmail); const owner = await who(qaEmail('owner'));
+  const contact = `hiring-${run}@${env.qaDomain}`;
+  const job = (await db.query(`select job_id from private.ops_listings where email = $1 and status = 'published'`, [contact])).rows[0].job_id;
+  const email = qaEmail('hire');
+  const page = await (await browser.newContext()).newPage();
+  await register(page, 'candidate', { name: `QA Hire ${run}`, email }, password);
+  await expectPortal(page, 'candidate');
+  const cand = await who(email);
+  await asUser(cand, `select public.set_consent('joining_verification', true, '2026-11-26') r`);
+  const app = await asUser(cand, 'select public.apply_to_job($1) r', [job]);
+  await asUser(owner, `select public.transition_application($1, 'shortlisted') r`, [app]);
+  const iv = await asUser(owner, `select public.propose_interview($1, now() + interval '1 day', 'video', 'Meet') r`, [app]);
+  await asUser(cand, `select public.respond_to_interview($1, 'confirm') r`, [iv]);
+  await asUser(owner, `select public.transition_application($1, 'offer', null, 'Offer letter sent') r`, [app]);
+  await asUser(owner, 'select public.set_offer_ctc($1, 300000) r', [app]);
+  await asUser(cand, 'select public.respond_to_offer($1, true) r', [app]);
+  const joined = await asUser(owner, `select public.report_hiring_milestone($1, 'joined_day_1', current_date - 35) r`, [app]);
+  await asUser(cand, 'select public.confirm_hiring_milestone($1) r', [joined]);
+  const d30 = await asUser(owner, `select public.report_hiring_milestone($1, 'retained_day_30') r`, [app]);
+  await asUser(cand, 'select public.confirm_hiring_milestone($1) r', [d30]);
+  await asUser(admin, 'select public.ops_placement_action($1::jsonb) r', [JSON.stringify({ action: 'terms', email: contact, fee_percent: 8.33, payment_days: 15,
+    agreed_on: (await db.query(`select (current_date - 40)::text d`)).rows[0].d, note: 'QA: signed terms by email' })]);
+
+  const adm = await (await browser.newContext()).newPage();
+  await signIn(adm, 'admin', { email: env.adminEmail }, env.adminPassword); await expectPortal(adm, 'admin');
+  await adm.getByRole('link', { name: /Business Operations/ }).first().click();
+  await btn(adm, 'Closing & billing').click();
+  const row = card(adm, `QA Hire ${run}`, 'Prepare invoice draft');
+  await expect(row.getByText(/CTC ₹3,00,000/)).toBeVisible({ timeout: 20_000 });
+  await row.getByRole('button', { name: 'Full history', exact: true }).click();
+  await expect(row.getByText(/Vacancy found|CRM · published/).first()).toBeVisible();
+  await expect(row.getByText(/Still working at day 30/)).toBeVisible();
+  await row.getByRole('button', { name: 'Prepare invoice draft', exact: true }).click();
+  await expect(adm.getByText(/Invoice draft KS-\d{4}-\d{4} prepared/)).toBeVisible();
+  const inv = (await db.query('select count(*)::int n, max(amount_inr) a from private.ops_invoices where application_id = $1', [app])).rows[0];
+  expect(inv).toEqual({ n: 1, a: 24990 });
+  expect(await asUser(admin, 'select public.ops_closing_action($1::jsonb) r', [JSON.stringify({ action: 'invoice', application_id: app })])).toMatchObject({ created: false });
+  expect((await db.query('select count(*)::int n from private.ops_invoices where application_id = $1', [app])).rows[0].n).toBe(1);
+});
+
 // Phase C: approved, published job → the REAL video worker renders the Reel → batch approval and post receipt in
 // Admin → signed-out visitor opens the tracked link → signs up → returns to that job → applies → counted once for that post.
 test('content: render with the real worker, approve, record the post, then a tracked link leads to one counted application', async ({ browser }) => {

@@ -27,7 +27,7 @@ const daysSince = (d: string) => Math.floor((Date.now() - Date.parse(`${d}T00:00
 const statusText = (m: Milestone, side: string) => m.status === 'confirmed'
   ? (m.confirmed_via === 'auto' ? 'Confirmed (no reply in 7 days)' : m.confirmed_via === 'admin' ? 'Confirmed by KaamSetu' : 'Confirmed')
   : m.status === 'pending' ? (m.reported_role === side ? 'Waiting for the other side' : 'Please confirm') : m.status === 'disputed' ? 'Disputed: KaamSetu will decide' : 'Not accepted by KaamSetu';
-type Dialog = { kind: 'accept' | 'decline' | 'withdraw' | 'date' | 'report' | 'dispute'; milestone?: string; report?: string; title: string } | null;
+type Dialog = { kind: 'accept' | 'decline' | 'withdraw' | 'date' | 'report' | 'dispute' | 'ctc'; milestone?: string; report?: string; title: string } | null;
 
 export function HiringMilestones({ applicationId, side, stage, status, onChanged }: {
   applicationId: string; side: 'candidate' | 'employer'; stage: string; status?: HiringStatus; onChanged: () => Promise<void> | void }) {
@@ -68,6 +68,7 @@ export function HiringMilestones({ applicationId, side, stage, status, onChanged
         <PrimaryButton label="Decline offer" variant="secondary" onPress={() => open({ kind: 'decline', title: 'Decline this offer?' })} /></>}
       {side === 'employer' && ['offer', 'hired'].includes(stage) && !joined && !noShow && <>
         <PrimaryButton label={status?.joining_date ? 'Change joining date' : 'Set joining date'} variant="secondary" icon="calendar-outline" onPress={() => open({ kind: 'date', title: 'Agreed joining date' })} />
+        <PrimaryButton label="Record offered CTC" variant="secondary" icon="cash-outline" onPress={() => open({ kind: 'ctc', title: 'Offered annual CTC (₹)' })} />
         <PrimaryButton label="Withdraw offer" variant="ghost" onPress={() => open({ kind: 'withdraw', title: 'Withdraw this offer?' })} /></>}
       {stage === 'hired' && !joined && !noShow && <PrimaryButton label={side === 'candidate' ? 'I joined' : 'Candidate joined'} icon="briefcase-outline" onPress={() => report('joined_day_1', 'Record the joining day')} />}
       {side === 'employer' && stage === 'hired' && !joined && !noShow && <PrimaryButton label="Did not join" variant="secondary" onPress={() => report('candidate_no_show', 'Record that the candidate did not join')} />}
@@ -90,6 +91,11 @@ export function HiringMilestones({ applicationId, side, stage, status, onChanged
     <ConfirmDialog visible={dlg?.kind === 'withdraw'} title={dlg?.title ?? ''} message="The candidate sees your reason. This cannot be undone and counts in your public reliability record." confirmLabel="Withdraw offer" destructive requireReason onCancel={() => setDlg(null)}
       onConfirm={(reason) => tag ? call('withdraw_offer', { p_application: applicationId, p_reason: reason, p_outcome_tag: tag }, 'Offer withdrawn.') : needTag()}>
       <ReasonChips context="offer_withdrawn" side="employer" value={tag} onChange={setTag} required /></ConfirmDialog>
+    <ConfirmDialog visible={dlg?.kind === 'ctc'} title={dlg?.title ?? ''} confirmLabel="Save" onCancel={() => setDlg(null)}
+      message="The total annual CTC in the offer letter. It locks once joining is recorded."
+      onConfirm={() => { const n = Number(note.replace(/[^0-9]/g, '')); if (!n) throw { message: 'Enter the annual CTC in rupees.', code: '22023' };
+        return call('set_offer_ctc', { p_application: applicationId, p_ctc_annual: n }, 'Offered CTC saved.'); }}>
+      <Field label="Annual CTC (₹)" value={note} onChangeText={setNote} keyboardType="number-pad" placeholder="420000" /></ConfirmDialog>
     <ConfirmDialog visible={dlg?.kind === 'dispute'} title={dlg?.title ?? ''} message="KaamSetu will review it with both sides. Explain what actually happened." confirmLabel="Send dispute" requireReason onCancel={() => setDlg(null)}
       onConfirm={(reason) => call('dispute_hiring_milestone', { p_milestone: dlg!.milestone, p_reason: reason }, 'Dispute sent to KaamSetu.')} />
     <ConfirmDialog visible={dlg?.kind === 'date' || dlg?.kind === 'report'} title={dlg?.title ?? ''} confirmLabel="Save" onCancel={() => setDlg(null)}
