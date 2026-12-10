@@ -153,7 +153,13 @@ test('journey: fresh vacancy → one CRM lead for two openings → English draft
   assert.ok((await kinds(contact.email)).filter((k) => k === 'listing-link').length === 2);
 });
 
-test('the employer confirms details and permission from the link; the founder approves; the job is public and the company account is invited', async () => {
+const requests = async (who) => (await api.as(who, (q) => q('select public.my_listing_requests() r'))).rows[0].r;
+const verify = (who, id) => api.as(who, (q) => q('select public.verify_listing_email($1)', [id]));
+const claimOwner = (who, id) => api.as(who, (q) => q('select public.accept_listing_ownership($1) c', [id]));
+const authority = { authority: true, authority_note: 'Called the HR desk number on bright-logistics.example; Priya confirmed she hires for Taloja.' };
+let priya;
+
+test('the link proves only access to the link: confirmed details wait until the exact consenting work email is verified', async () => {
   assert.match(await failure(submit(token, await confirmation({ permission: false }))) ?? '', /Tick the permission box/);
   assert.match(await failure(submit(token, await confirmation({ work_email: 'priya@gmail.com' }))) ?? '', /work email at bright-logistics\.example/);
   const c = await confirmation();
@@ -163,53 +169,136 @@ test('the employer confirms details and permission from the link; the founder ap
   assert.match(await failure(submit(token, { ...c, details: { ...c.details, fill_by: await plusDays(400) } })) ?? '', /within the next 6 months/);
   assert.equal(await submit(token, c), 'confirmed');
   assert.match(await failure(submit(token, c)) ?? '', /already been answered/, 'no replay');
-  assert.equal((await view(token)).status, 'confirmed');
+  const v = await view(token);
+  assert.deepEqual([v.status, v.verify_email], ['confirmed', 'priya.shah@bright-logistics.example']);
 
   let q = (await listingState()).listings.find((x) => x.id === listingId);
-  assert.deepEqual([q.status, q.permission.name, q.permission.designation, q.overdue], ['confirmed', 'Priya Shah', 'HR Manager', false]);
-  assert.ok(q.deadline, 'the queue shows a decision deadline');
-  assert.ok(await failure(listing({ action: 'publish', id: listingId }, outsider)), 'only admins publish');
-  const jobId = await listing({ action: 'publish', id: listingId });
-  assert.match(await failure(listing({ action: 'publish', id: listingId })) ?? '', /Only a listing the employer confirmed/, 'no duplicate job');
+  assert.deepEqual([q.status, q.email_verified, q.permission.work_email], ['confirmed', false, 'priya.shah@bright-logistics.example']);
+  assert.match(await failure(listing({ action: 'publish', id: listingId, ...authority })) ?? '', /verifies their work email/);
 
-  const job = (await api.q(`select j.*, c.verification_status, c.display_name, c.legal_name, l.city from public.jobs j join public.companies c on c.id = j.company_id
-                            join public.locations l on l.id = j.location_id where j.id = $1`, [jobId])).rows[0];
-  assert.deepEqual([job.status, job.verification_status, job.display_name, job.legal_name, job.city, job.salary_min, job.salary_max, job.salary_period, job.vacancies],
-    ['published', 'approved', 'Bright Logistics', 'Bright Logistics Private Limited', 'Navi Mumbai', 22000, 28000, 'monthly', 3]);
-  assert.match(job.description, /Shift: Day shift, 9:00 to 18:00/); assert.match(job.description, /Area: Taloja MIDC/);
-  assert.equal((await api.q('select private.job_is_public($1) p', [jobId])).rows[0].p, true);
-  const ver = (await api.q('select * from private.company_verifications where company_id = $1', [job.company_id])).rows[0];
-  assert.deepEqual([ver.identifier_type, ver.identifier_value, ver.decision], ['domain', 'bright-logistics.example', 'approved']);
+  // Other accounts cannot verify on her behalf: the business inbox owner, a colleague at the same domain, an unverified sign-up.
+  const inbox = await api.signUp('employer', 'Careers Inbox', { email: 'careers@bright-logistics.example' });
+  const colleague = await api.signUp('employer', 'Colleague', { email: 'ravi@bright-logistics.example' });
+  const unverified = await api.signUp('employer', 'Unverified Priya', { email: 'priya.shah@bright-logistics.example', confirmed: false });
+  for (const who of [inbox, colleague]) {
+    assert.deepEqual((await requests(who)).verify, [], 'nothing to verify for another address');
+    assert.match(await failure(verify(who, listingId)) ?? '', /no permission waiting/);
+  }
+  assert.match(await failure(verify(unverified, listingId)) ?? '', /verified KaamSetu employer account/);
+  assert.match(await failure(verify(outsider, listingId)) ?? '', /verified KaamSetu employer account/, 'candidate accounts cannot verify');
+  // She confirms her sign-up email; the same account can now verify.
+  await api.q('update auth.users set email_confirmed_at = now() where id = $1', [unverified.id]);
+  await api.q('update public.profiles set email_verified_at = coalesce(email_verified_at, now()) where id = $1', [unverified.id]);
+  priya = unverified;
+  const r = await requests(priya);
+  assert.deepEqual(r.verify.map((x) => [x.company, x.title]), [['Bright Logistics', 'Warehouse Supervisor']]);
+  await verify(priya, listingId);
+  assert.match(await failure(verify(priya, listingId)) ?? '', /no permission waiting/, 'verified once');
   q = (await listingState()).listings.find((x) => x.id === listingId);
-  assert.deepEqual([q.status, q.job_public, q.invitation], ['published', true, 'pending']);
-  assert.equal((await lead('careers@bright-logistics.example')).status, 'onboarded');
-  const k = await kinds('careers@bright-logistics.example');
-  for (const kind of ['created', 'drafted', 'approved', 'sent', 'reply', 'listing-link', 'permission', 'published']) assert.ok(k.includes(kind), kind);
-
-  // The person who gave permission signs up with that work email and claims the company as its owner.
-  const hr = await api.signUp('employer', 'Priya Shah', { email: 'priya.shah@bright-logistics.example' });
-  const inv = (await api.as(hr, (s) => s('select * from public.my_company_invitations()'))).rows;
-  assert.equal(inv.length, 1);
-  await api.as(hr, (s) => s('select public.accept_company_invitation($1)', [inv[0].id]));
-  const m = (await api.q('select role::text from public.company_members where company_id = $1 and user_id = $2', [job.company_id, hr.id])).rows[0];
-  assert.equal(m.role, 'owner');
-  const second = await api.signUp('employer', 'Second Recruiter', { email: 'ops@bright-logistics.example' });
-  await api.q(`insert into public.company_invitations (company_id, email, role, invited_by) values ($1, 'ops@bright-logistics.example', 'recruiter', $2)`, [job.company_id, hr.id]);
-  const inv2 = (await api.as(second, (s) => s('select * from public.my_company_invitations()'))).rows[0];
-  await api.as(second, (s) => s('select public.accept_company_invitation($1)', [inv2.id]));
-  assert.equal((await api.q('select role::text from public.company_members where user_id = $1', [second.id])).rows[0].role, 'recruiter', 'only the first member becomes owner');
+  assert.equal(q.email_verified, true); assert.equal(q.permission.verified_user_id, undefined, 'internal id not exposed');
 });
 
-test('a second listing from the same employer reuses the verified company; withhold works', async () => {
+test('a forwarded link can confirm, but only the person named can verify, and the founder still checks authority', async () => {
   const o502 = (await sourcingState()).openings.find((o) => o.external_id === '502');
   const r = await listing({ action: 'link', email: 'careers@bright-logistics.example', opening_id: o502.id, proposal: { title: 'Inventory Analyst', city: 'Thane' } });
   const c = await confirmation();
-  assert.equal(await submit(tokenOf(r.url), { ...c, details: { ...c.details, title: 'Inventory Analyst', city: 'Thane', locality: null } }), 'confirmed');
-  const jobId = await listing({ action: 'publish', id: r.id });
-  const companies = (await api.q(`select count(distinct j.company_id)::int n from public.jobs j where j.id in (select job_id from private.ops_listings where job_id is not null)`)).rows[0].n;
-  assert.equal(companies, 1, 'one company for the employer');
-  assert.ok(jobId);
+  // The careers inbox forwarded the link; a colleague filled it in with their own address.
+  assert.equal(await submit(tokenOf(r.url), { ...c, name: 'Ravi Kumar', designation: 'Shift lead', work_email: 'ravi@bright-logistics.example',
+    details: { ...c.details, title: 'Inventory Analyst', city: 'Thane', locality: null } }), 'confirmed');
+  assert.deepEqual((await requests(priya)).verify, [], 'Priya is not asked to verify Ravi\'s permission');
+  const ravi = (await api.q(`select id from public.profiles where email = 'ravi@bright-logistics.example'`)).rows[0];
+  assert.equal((await requests(ravi)).verify.length, 1);
+  await verify(ravi, r.id);
+  assert.match(await failure(listing({ action: 'publish', id: r.id })) ?? '', /checked this person may hire/);
+  assert.match(await failure(listing({ action: 'publish', id: r.id, authority: true, authority_note: 'ok' })) ?? '', /at least 10 characters/);
+  await listing({ action: 'withhold', id: r.id, reason: 'Ravi is a shift lead, not authorised to hire' });
+  assert.equal((await view(tokenOf(r.url))).status, 'withheld');
+});
 
+test('publish: business domain verified, job public, one owner invitation bound to the verified person', async () => {
+  assert.ok(await failure(listing({ action: 'publish', id: listingId, ...authority }, outsider)), 'only admins publish');
+  const jobId = await listing({ action: 'publish', id: listingId, ...authority });
+  assert.match(await failure(listing({ action: 'publish', id: listingId, ...authority })) ?? '', /Only a listing the employer confirmed/, 'no duplicate job');
+  const job = (await api.q(`select j.*, c.verification_status, c.display_name, c.legal_name, c.website, l.city from public.jobs j join public.companies c on c.id = j.company_id
+                            join public.locations l on l.id = j.location_id where j.id = $1`, [jobId])).rows[0];
+  assert.deepEqual([job.status, job.verification_status, job.display_name, job.legal_name, job.website, job.city, job.salary_min, job.salary_max, job.vacancies],
+    ['published', 'approved', 'Bright Logistics', 'Bright Logistics Private Limited', 'https://bright-logistics.example', 'Navi Mumbai', 22000, 28000, 3]);
+  assert.match(job.description, /Shift: Day shift, 9:00 to 18:00/);
+  assert.equal((await api.q('select private.job_is_public($1) p', [jobId])).rows[0].p, true);
+  const ver = (await api.q('select identifier_type, identifier_value, decision, reason from private.company_verifications where company_id = $1', [job.company_id])).rows;
+  assert.deepEqual(ver.map((v) => [v.identifier_type, v.identifier_value, v.decision]), [['domain', 'bright-logistics.example', 'approved']]);
+  assert.match(ver[0].reason, /verified by sign-in\. Authority: Called the HR desk/);
+  assert.equal((await lead('careers@bright-logistics.example')).status, 'onboarded');
+  const k = await kinds('careers@bright-logistics.example');
+  for (const kind of ['created', 'drafted', 'approved', 'sent', 'reply', 'listing-link', 'permission', 'published']) assert.ok(k.includes(kind), kind);
+  assert.equal((await api.q(`select count(*)::int n from public.company_invitations where company_id = $1`, [job.company_id])).rows[0].n, 0, 'no generic invitation');
+  const inv = (await api.q('select * from private.ops_owner_invitations where company_id = $1', [job.company_id])).rows;
+  assert.equal(inv.length, 1); assert.equal(inv[0].user_id, priya.id); assert.equal(inv[0].email, 'priya.shah@bright-logistics.example');
+  assert.ok(await failure(api.q(`insert into private.ops_owner_invitations (listing_id, company_id, email, user_id) select id, $1, 'x@bright-logistics.example', $2 from private.ops_listings where id <> $3 limit 1`,
+    [job.company_id, priya.id, listingId])), 'at most one pending owner invitation per company');
+  this_company = job.company_id; ownerInvitation = inv[0].id;
+});
+let this_company, ownerInvitation;
+
+test('ownership: only the bound verified person can accept, exactly once, even when accepting concurrently', async () => {
+  const colleague = (await api.q(`select id from public.profiles where email = 'ravi@bright-logistics.example'`)).rows[0];
+  assert.deepEqual((await requests(colleague)).ownership, []);
+  assert.match(await failure(claimOwner(colleague, ownerInvitation)) ?? '', /Invitation not found/, 'a forwarded invitation id is useless to others');
+  assert.match(await failure(claimOwner(outsider, ownerInvitation)) ?? '', /verified KaamSetu employer account/);
+  assert.equal((await requests(priya)).ownership.length, 1);
+  const attempts = api.db.real
+    ? await Promise.allSettled([claimOwner(priya, ownerInvitation), claimOwner(priya, ownerInvitation), claimOwner(priya, ownerInvitation)])
+    : [await claimOwner(priya, ownerInvitation).then((v) => ({ status: 'fulfilled', value: v }), (e) => ({ status: 'rejected', reason: e })),
+       await claimOwner(priya, ownerInvitation).then((v) => ({ status: 'fulfilled', value: v }), (e) => ({ status: 'rejected', reason: e }))];
+  assert.equal(attempts.filter((a) => a.status === 'fulfilled').length, 1, 'exactly one acceptance succeeds');
+  const owners = (await api.q(`select user_id from public.company_members where company_id = $1 and role = 'owner' and active`, [this_company])).rows;
+  assert.deepEqual(owners.map((o) => o.user_id), [priya.id], 'one owner: the verified person');
+  assert.equal((await api.q('select status from private.ops_owner_invitations where id = $1', [ownerInvitation])).rows[0].status, 'accepted');
+  // Ordinary invitations never make an owner.
+  const second = await api.signUp('employer', 'Second Recruiter', { email: 'ops@bright-logistics.example' });
+  await api.as(priya, (q) => q(`select public.invite_company_member($1, 'ops@bright-logistics.example', 'recruiter')`, [this_company]));
+  const inv2 = (await api.as(second, (q) => q('select * from public.my_company_invitations()'))).rows[0];
+  await api.as(second, (q) => q('select public.accept_company_invitation($1)', [inv2.id]));
+  assert.equal((await api.q('select role::text from public.company_members where user_id = $1', [second.id])).rows[0].role, 'recruiter');
+  // A later listing from the same domain reuses the company and creates no new owner invitation.
+  await ops({ action: 'lead', email: 'jobs@bright-logistics.example', company: 'Bright Logistics', role: 'Picker', location: 'Taloja, Navi Mumbai', source: 'https://bright-logistics.example/careers', observed: await today() });
+  const r = await listing({ action: 'link', email: 'jobs@bright-logistics.example', proposal: { title: 'Picker', city: 'Navi Mumbai' } });
+  const c = await confirmation();
+  await submit(tokenOf(r.url), { ...c, details: { ...c.details, title: 'Picker' } });
+  await verify(priya, r.id);
+  const job2 = await listing({ action: 'publish', id: r.id, ...authority });
+  assert.equal((await api.q('select company_id from public.jobs where id = $1', [job2])).rows[0].company_id, this_company);
+  assert.equal((await api.q('select count(*)::int n from private.ops_owner_invitations where company_id = $1', [this_company])).rows[0].n, 1);
+});
+
+test('personal mail domains: exact address only, never domain verification, and a GSTIN or CIN is required', async () => {
+  await ops({ action: 'lead', email: 'sunrisebakery@gmail.com', company: 'Sunrise Bakery', role: 'Baker', location: 'Pune', source: 'https://sunrise-bakery.example/careers', observed: await today() });
+  const r = await listing({ action: 'link', email: 'sunrisebakery@gmail.com', proposal: { title: 'Baker', city: 'Pune' } });
+  const c = await confirmation();
+  const base = { ...c, details: { ...c.details, company: 'Sunrise Bakery', legal_name: 'Sunrise Bakers LLP', title: 'Baker', city: 'Pune', locality: null } };
+  assert.match(await failure(submit(tokenOf(r.url), { ...base, work_email: 'someoneelse@gmail.com' })) ?? '', /Use the address we wrote to \(sunrisebakery@gmail\.com\)/);
+  assert.equal(await submit(tokenOf(r.url), { ...base, work_email: 'sunrisebakery@gmail.com' }), 'confirmed');
+  const owner = await api.signUp('employer', 'Sunrise Owner', { email: 'sunrisebakery@gmail.com' });
+  await verify(owner, r.id);
+  assert.equal((await listingState()).listings.find((x) => x.id === r.id).personal_domain, true);
+  assert.match(await failure(listing({ action: 'publish', id: r.id, ...authority })) ?? '', /personal mail domain.*GSTIN or CIN/);
+  assert.match(await failure(listing({ action: 'publish', id: r.id, ...authority, identifier_type: 'gstin', identifier_value: '27ABCDE1234' })) ?? '', /valid GSTIN/);
+  const jobId = await listing({ action: 'publish', id: r.id, ...authority, identifier_type: 'gstin', identifier_value: '27abcde1234f1z5' });
+  const co = (await api.q('select c.id, c.website from public.jobs j join public.companies c on c.id = j.company_id where j.id = $1', [jobId])).rows[0];
+  assert.equal(co.website, null, 'no website derived from gmail.com');
+  const ver = (await api.q('select identifier_type, identifier_value from private.company_verifications where company_id = $1', [co.id])).rows;
+  assert.deepEqual(ver, [{ identifier_type: 'gstin', identifier_value: '27ABCDE1234F1Z5' }], 'no domain verification for gmail.com');
+  // Another gmail.com employer never reuses this company.
+  await ops({ action: 'lead', email: 'otherfirm@gmail.com', company: 'Other Firm', role: 'Clerk', location: 'Pune', source: 'https://other-firm.example/careers', observed: await today() });
+  const r2 = await listing({ action: 'link', email: 'otherfirm@gmail.com', proposal: { title: 'Clerk', city: 'Pune' } });
+  await submit(tokenOf(r2.url), { ...base, work_email: 'otherfirm@gmail.com', details: { ...base.details, company: 'Other Firm', legal_name: 'Other Firm', title: 'Clerk' } });
+  const o2 = await api.signUp('employer', 'Other Owner', { email: 'otherfirm@gmail.com' });
+  await verify(o2, r2.id);
+  const job2 = await listing({ action: 'publish', id: r2.id, ...authority, identifier_type: 'cin', identifier_value: 'U12345MH2020PTC123456' });
+  assert.notEqual((await api.q('select company_id from public.jobs where id = $1', [job2])).rows[0].company_id, co.id);
+});
+
+test('withhold works on an unanswered listing', async () => {
   await ops({ action: 'lead', email: 'hr@withheld.example', company: 'Withheld Co', role: 'Driver', location: 'Pune', source: 'https://withheld.example/careers', observed: await today() });
   const w = await listing({ action: 'link', email: 'hr@withheld.example', proposal: { title: 'Driver', city: 'Pune' } });
   assert.match(await failure(listing({ action: 'withhold', id: w.id, reason: '' })) ?? '', /reason|required/);

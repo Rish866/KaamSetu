@@ -5,12 +5,17 @@
 --   vacancy from the employer's own page by hand. Job-board sites (LinkedIn, Naukri, Indeed, Glassdoor, foundit,
 --   Shine) are refused as sources: reusing their listings needs their permission.
 -- * Employer listing permission: the founder creates a private link (14 days) from a CRM lead and sends it personally
---   from Zoho to the published business address. Opening it proves control of that mailbox. The employer checks
---   role, salary, location, shift, hiring date and description, names who gives permission, and confirms (or declines
---   and can opt out). The link is stored only as a SHA-256 hash.
--- * Publication needs both the employer's recorded permission and the founder's approval. It creates (or reuses) a
---   verified company, publishes the job and invites the employer's work email to claim the company account; the
---   first member to join an onboarded company with no owner becomes its owner.
+--   from Zoho to the published business address. The link proves only that someone has the link. On it the employer
+--   checks role, salary, location, shift, hiring date and description, names who gives permission and their work
+--   email (same business domain; for a personal-mail lead, exactly that address), and confirms or declines (can opt out).
+--   The link is stored only as a SHA-256 hash.
+-- * The consenting work email is verified separately: that person signs in to a KaamSetu employer account whose
+--   verified email is exactly that address and confirms the permission there.
+-- * Publication needs the employer's verified permission AND the founder's approval, with a note on how the
+--   founder checked the person's authority to hire. Business domains get a domain verification record; personal
+--   mail domains never do and need a GSTIN or CIN instead.
+-- * Ownership: publication creates one explicit owner invitation bound to the verified person (user and email). Only
+--   that person can accept it, once; the company row is locked so concurrent acceptances cannot create two owners.
 -- * Every step is recorded in the CRM history.
 
 -- Feeds ---------------------------------------------------------------------------------------------------------
@@ -89,7 +94,6 @@ create table private.ops_listings (
   permission jsonb,
   company_id uuid references public.companies(id) on delete set null,
   job_id uuid references public.jobs(id) on delete set null,
-  invitation_id uuid references public.company_invitations(id) on delete set null,
   reminder_count smallint not null default 0,
   last_link_at timestamptz not null default now(),
   note text check (char_length(note) <= 500),
@@ -173,6 +177,28 @@ language sql security definer set search_path = '' as $$
   insert into private.ops_lead_events (email, kind, detail, actor) values (p_email, p_kind, left(p_detail, 500), auth.uid());
 $$;
 
+-- Personal mail providers: never evidence of a business, never used for domain verification or company matching.
+create or replace function private.ops_personal_domain(p_domain text) returns boolean language sql immutable set search_path = '' as $$
+  select lower(coalesce(p_domain, '')) ~ '^(gmail\.com|googlemail\.com|yahoo\.[a-z.]+|ymail\.com|rocketmail\.com|outlook\.[a-z.]+|hotmail\.[a-z.]+|live\.[a-z.]+|msn\.com|rediffmail\.com|rediff\.com|icloud\.com|me\.com|mac\.com|proton\.me|protonmail\.[a-z.]+|pm\.me|zohomail\.[a-z.]+|aol\.com|mail\.com|gmx\.[a-z.]+|yandex\.[a-z.]+|tutanota\.[a-z.]+|fastmail\.[a-z.]+|hey\.com)$';
+$$;
+
+-- One explicit owner invitation per published listing, bound to the person whose work email was verified.
+create table private.ops_owner_invitations (
+  id uuid primary key default gen_random_uuid(),
+  listing_id uuid not null unique references private.ops_listings(id) on delete cascade,
+  company_id uuid not null references public.companies(id) on delete cascade,
+  email text not null check (email = lower(email)),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'revoked', 'expired')),
+  expires_at timestamptz not null default now() + interval '30 days',
+  accepted_at timestamptz,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create unique index ops_owner_invitations_pending on private.ops_owner_invitations (company_id) where status = 'pending';
+alter table private.ops_owner_invitations enable row level security;
+revoke all on private.ops_owner_invitations from public, anon, authenticated, service_role;
+
 create or replace function public.ops_listing_state() returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
   perform private.require_admin(array['admin']);
@@ -182,18 +208,19 @@ begin
         'id', li.id, 'email', li.email, 'company', l.company, 'lead_status', l.status, 'opening_id', li.opening_id,
         'status', case when li.status = 'awaiting' and li.expires_at <= now() then 'expired' else li.status end,
         'proposal', li.proposal, 'confirmed', li.confirmed,
-        'permission', li.permission - 'notice_version',
+        'permission', li.permission - 'notice_version' - 'verified_user_id',
+        'email_verified', li.permission ? 'email_verified_at',
+        'personal_domain', private.ops_personal_domain(split_part(li.email, '@', 2)),
         'expires_at', li.expires_at, 'last_link_at', li.last_link_at, 'reminder_count', li.reminder_count,
         'reminder_due', li.status = 'awaiting' and li.expires_at > now() and li.last_link_at < now() - interval '3 days',
         'deadline', case when li.status = 'awaiting' then li.expires_at when li.status = 'confirmed' then li.updated_at + interval '2 days' end,
-        'overdue', li.status = 'confirmed' and li.updated_at < now() - interval '2 days',
+        'overdue', li.status = 'confirmed' and li.permission ? 'email_verified_at' and li.updated_at < now() - interval '2 days',
         'owner', (select display_name from public.profiles where id = li.created_by),
         'job_id', li.job_id, 'job_public', li.job_id is not null and private.job_is_public(li.job_id),
-        'invitation', (select status from public.company_invitations where id = li.invitation_id),
+        'invitation', (select status from private.ops_owner_invitations where listing_id = li.id),
         'note', li.note, 'created_at', li.created_at, 'updated_at', li.updated_at)
       order by (li.status = 'confirmed') desc, (li.status = 'awaiting') desc, li.updated_at desc)
       from (select * from private.ops_listings order by updated_at desc limit 200) li join private.ops_leads l on l.email = li.email), '[]'),
-    -- Contacts that can be asked for permission, with the opening they were contacted about.
     'contacts', coalesce((select jsonb_agg(jsonb_build_object('email', l.email, 'company', l.company, 'status', l.status, 'role', l.role,
         'location', l.location, 'openings', (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'title', o.title, 'location', o.location)), '[]')
            from private.ops_sourcing_openings o where o.contact_email = l.email and o.closed_at is null)) order by l.updated_at desc)
@@ -203,7 +230,7 @@ end $$;
 create or replace function public.ops_listing_action(p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid; l private.ops_leads; li private.ops_listings; d jsonb; v_token text; v_open uuid; v_company uuid; v_job uuid;
-  v_loc uuid; v_domain text; v_inv uuid; v_url text; v_reason text;
+  v_loc uuid; v_domain text; v_personal boolean; v_url text; v_reason text; v_authority text; v_id_type text; v_id_value text;
 begin
   uid := private.require_admin(array['admin']);
   if jsonb_typeof(p) is distinct from 'object' or pg_column_size(p) > 8000 then raise exception 'Input is too large.' using errcode = '22023'; end if;
@@ -239,39 +266,60 @@ begin
           || case when li.reminder_count > 0 then 'A quick reminder about your ' || (d->>'title') || ' opening. ' else 'Thank you for your reply. ' end
           || 'Before KaamSetu publishes your ' || (d->>'title') || ' opening in ' || (d->>'city')
           || ', please check the salary, location, shift and hiring date, and confirm that we may publish it:' || E'\n\n' || v_url
-          || E'\n\nThe link works for 14 days. Nothing is published without your confirmation. Employer accounts and job posts are free during our pilot.'
+          || E'\n\nThe person giving permission then signs in to KaamSetu with their work email to verify it. The link works for 14 days. Nothing is published without your confirmation. Employer accounts and job posts are free during our pilot.'
           || E'\n\nIf you prefer no further messages, reply and let me know.\n\nRishabh Katiyar\nKaamSetu | Aarvya Global Ventures LLP');
     when 'publish' then
       select * into li from private.ops_listings where id = (p->>'id')::uuid for update;
       if not found or li.status <> 'confirmed' or li.permission is null then
         raise exception 'Only a listing the employer confirmed can be published.' using errcode = '22023';
       end if;
+      if not (li.permission ? 'email_verified_at') then
+        raise exception 'Wait until % verifies their work email by signing in to KaamSetu.', li.permission->>'work_email' using errcode = '55000';
+      end if;
+      if p->>'authority' is distinct from 'true' then
+        raise exception 'Confirm that you checked this person may hire for the company and allow publication.' using errcode = '22023';
+      end if;
+      v_authority := private.ops_text(p->'authority_note', 300);
+      if char_length(v_authority) < 10 then raise exception 'Note how you checked their authority (at least 10 characters).' using errcode = '22023'; end if;
       select * into l from private.ops_leads where email = li.email;
       if l.status in ('opted-out', 'bounced') then raise exception 'This employer contact has opted out or bounced.' using errcode = '22023'; end if;
       d := li.confirmed;
       select id into v_loc from public.locations where kind in ('city', 'district') and city = d->>'city' and locality is null and active
         order by state_code = 'MH' desc, kind = 'city' desc limit 1;
       if v_loc is null then raise exception 'Location % is not available.', d->>'city' using errcode = '22023'; end if;
-      -- One company per employer contact domain: reuse the company of an earlier listing from the same domain.
       v_domain := split_part(li.email, '@', 2);
-      select x.company_id into v_company from private.ops_listings x where x.company_id is not null and split_part(x.email, '@', 2) = v_domain
-        and v_domain !~ '^(gmail|googlemail|yahoo|outlook|hotmail|live|rediffmail|icloud|proton|protonmail|zohomail|aol)\.' order by x.updated_at desc limit 1;
-      if v_company is null then
-        select x.company_id into v_company from private.ops_listings x where x.company_id is not null and x.email = li.email limit 1;
-      end if;
+      v_personal := private.ops_personal_domain(v_domain);
+      -- Same business domain → same company. A personal-mail contact only reuses its own earlier company.
+      select x.company_id into v_company from private.ops_listings x where x.company_id is not null
+        and (x.email = li.email or (not v_personal and split_part(x.email, '@', 2) = v_domain)) order by x.updated_at desc limit 1;
       if v_company is not null and not private.company_is_approved(v_company) then
         raise exception 'The company for this contact is not active. Check it under Admin → Companies.' using errcode = '55000';
       end if;
       if v_company is null then
+        v_id_type := lower(nullif(btrim(coalesce(p->>'identifier_type', '')), ''));
+        v_id_value := upper(nullif(btrim(coalesce(p->>'identifier_value', '')), ''));
+        if v_id_type is not null and not ((v_id_type = 'gstin' and v_id_value ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$')
+                                         or (v_id_type = 'cin' and v_id_value ~ '^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$')) then
+          raise exception 'Enter a valid GSTIN (15 characters) or CIN (21 characters).' using errcode = '22023';
+        end if;
+        if v_personal and v_id_type is null then
+          raise exception '% is a personal mail domain, so it cannot verify the business. Enter the company''s GSTIN or CIN.', v_domain using errcode = '22023';
+        end if;
         insert into public.companies (legal_name, display_name, website, city, verification_status)
-        values (d->>'legal_name', d->>'company',
-          case when v_domain ~ '^(gmail|googlemail|yahoo|outlook|hotmail|live|rediffmail|icloud|proton|protonmail|zohomail|aol)\.' then null else 'https://' || v_domain end,
-          d->>'city', 'approved') returning id into v_company;
-        insert into private.company_verifications (company_id, identifier_type, identifier_value, decision, reviewed_by, reviewed_at, reason)
-        values (v_company, 'domain', v_domain, 'approved', uid, now(),
-          left('Business email ' || li.email || ' confirmed through a KaamSetu listing link; permission given by '
-            || (li.permission->>'name') || ', ' || (li.permission->>'designation'), 500));
-        perform private.audit('company.verified_via_listing', 'company', v_company, v_company, jsonb_build_object('listing', li.id));
+        values (d->>'legal_name', d->>'company', case when v_personal then null else 'https://' || v_domain end, d->>'city', 'approved')
+        returning id into v_company;
+        if not v_personal then
+          insert into private.company_verifications (company_id, identifier_type, identifier_value, decision, reviewed_by, reviewed_at, reason)
+          values (v_company, 'domain', v_domain, 'approved', uid, now(),
+            left('Founder approved: business email ' || li.email || ' answered; consenting work email ' || (li.permission->>'work_email')
+              || ' verified by sign-in. Authority: ' || v_authority, 500));
+        end if;
+        if v_id_type is not null then
+          insert into private.company_verifications (company_id, identifier_type, identifier_value, decision, reviewed_by, reviewed_at, reason)
+          values (v_company, v_id_type, v_id_value, 'approved', uid, now(), left('Founder checked for a KaamSetu listing. Authority: ' || v_authority, 500));
+        end if;
+        perform private.audit('company.verified_via_listing', 'company', v_company, v_company,
+          jsonb_build_object('listing', li.id, 'domain_verified', not v_personal, 'identifier', v_id_type));
       end if;
       insert into public.jobs (company_id, title, description, salary_min, salary_max, salary_period, location_id, work_mode,
         employment_type, vacancies, status, closes_at, created_by)
@@ -283,19 +331,20 @@ begin
       insert into public.job_skills (job_id, skill_id)
         select v_job, s.id from public.skills s where lower(s.name) in (select lower(x) from jsonb_array_elements_text(d->'skills') x)
         on conflict do nothing;
-      v_reason := 'Employer permission recorded on ' || to_char((li.permission->>'at')::timestamptz at time zone 'Asia/Kolkata', 'DD Mon YYYY')
+      v_reason := 'Employer permission verified on ' || to_char((li.permission->>'email_verified_at')::timestamptz at time zone 'Asia/Kolkata', 'DD Mon YYYY')
         || '; founder approved the KaamSetu listing';
       perform public.admin_review_job(v_job, 'approve', v_reason);
-      insert into public.company_invitations (company_id, email, role, invited_by, expires_at)
-      values (v_company, lower(li.permission->>'work_email'), 'recruiter', uid, now() + interval '30 days')
-      on conflict (company_id, email) where status = 'pending' do nothing returning id into v_inv;
-      if v_inv is null then
-        select id into v_inv from public.company_invitations where company_id = v_company and email = lower(li.permission->>'work_email') and status = 'pending';
+      -- Owner invitation only while the company has no active owner and no pending owner invitation.
+      if not exists (select 1 from public.company_members where company_id = v_company and role = 'owner' and active)
+         and not exists (select 1 from private.ops_owner_invitations where company_id = v_company and status = 'pending') then
+        insert into private.ops_owner_invitations (listing_id, company_id, email, user_id, created_by)
+        values (li.id, v_company, lower(li.permission->>'work_email'), (li.permission->>'verified_user_id')::uuid, uid);
       end if;
-      update private.ops_listings set status = 'published', company_id = v_company, job_id = v_job, invitation_id = v_inv,
+      update private.ops_listings set status = 'published', company_id = v_company, job_id = v_job,
+        permission = permission || jsonb_build_object('authority_note', v_authority, 'authority_by', uid),
         decided_by = uid, decided_at = now(), updated_at = now() where id = li.id;
       update private.ops_leads set status = 'onboarded', next_followup = null, updated_at = now() where email = li.email and status <> 'onboarded';
-      perform private.ops_listing_event(li.email, 'published', (d->>'title') || ' published on KaamSetu; company account invitation for ' || (li.permission->>'work_email'));
+      perform private.ops_listing_event(li.email, 'published', (d->>'title') || ' published on KaamSetu. Authority checked: ' || v_authority);
       perform private.ops_event('listing published', l.company || ' · ' || (d->>'title'));
       return to_jsonb(v_job);
     when 'withhold' then
@@ -312,7 +361,7 @@ exception when invalid_text_representation then
   raise exception 'Check the numbers and dates you entered.' using errcode = '22023';
 end $$;
 
--- Employer side, called only by the listing-confirm Edge Function (service role) with the token from the link.
+-- Link side, called only by the listing-confirm Edge Function (service role). The token proves access to the link only.
 create or replace function private.ops_listing_by_token(p_token text) returns private.ops_listings
 language sql stable security definer set search_path = '' as $$
   select * from private.ops_listings where coalesce(p_token, '') ~ '^[0-9a-f]{64}$' and token_hash = encode(sha256(convert_to(p_token, 'UTF8')), 'hex');
@@ -331,17 +380,18 @@ begin
   select * into l from private.ops_leads where email = li.email;
   return jsonb_build_object('status', case when l.status in ('opted-out', 'bounced') and li.status = 'awaiting' then 'withheld' else li.status end,
     'expires_at', li.expires_at, 'contact', li.email, 'company', l.company,
+    'personal_domain', private.ops_personal_domain(split_part(li.email, '@', 2)),
+    'verify_email', case when li.status = 'confirmed' and not (li.permission ? 'email_verified_at') then li.permission->>'work_email' end,
     'details', coalesce(li.confirmed, li.proposal), 'cities', jsonb_build_array('Mumbai', 'Navi Mumbai', 'Thane', 'Pune'));
 end $$;
 
 create or replace function public.ops_listing_submit(p_token text, p jsonb) returns text language plpgsql security definer set search_path = '' as $$
-declare li private.ops_listings; l private.ops_leads; d jsonb; v_email text; v_name text; v_title text;
+declare li private.ops_listings; l private.ops_leads; d jsonb; v_email text; v_name text; v_title text; v_domain text;
 begin
   if (select auth.uid()) is not null then raise exception 'Not authorised' using errcode = '42501'; end if;
   li := private.ops_listing_by_token(p_token);
   if li.id is null then raise exception 'This link is not valid. It may have been replaced by a newer link.' using errcode = 'P0002'; end if;
-  perform 1 from private.ops_listings where id = li.id for update;
-  select * into li from private.ops_listings where id = li.id;
+  select * into li from private.ops_listings where id = li.id for update;
   select * into l from private.ops_leads where email = li.email;
   if li.status = 'awaiting' and li.expires_at <= now() then
     update private.ops_listings set status = 'expired', updated_at = now() where id = li.id;
@@ -353,7 +403,7 @@ begin
   if jsonb_typeof(p) is distinct from 'object' or pg_column_size(p) > 8000 then raise exception 'Input is too large.' using errcode = '22023'; end if;
   if p->>'decision' = 'decline' then
     update private.ops_listings set status = 'declined', note = left(nullif(btrim(coalesce(p->>'reason', '')), ''), 300), updated_at = now() where id = li.id;
-    perform private.ops_listing_event(li.email, 'declined', 'Employer declined the listing' || coalesce(': ' || left(nullif(btrim(coalesce(p->>'reason', '')), ''), 300), ''));
+    perform private.ops_listing_event(li.email, 'declined', 'Declined through the listing link' || coalesce(': ' || left(nullif(btrim(coalesce(p->>'reason', '')), ''), 300), ''));
     if p->>'stop' = 'true' then
       perform private.ops_record_inbound(li.email, 'opt-out', 'Asked through the listing link to receive no further messages', 'listing:' || li.id, 'listing');
     end if;
@@ -368,39 +418,93 @@ begin
   v_name := private.ops_field(p->'name', 'Your name', 120);
   v_title := private.ops_field(p->'designation', 'Your designation', 120);
   v_email := lower(private.ops_field(p->'work_email', 'Your work email', 200));
-  if v_email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' or split_part(v_email, '@', 2) <> split_part(li.email, '@', 2) then
-    raise exception 'Use your work email at %.', split_part(li.email, '@', 2) using errcode = '22023';
+  v_domain := split_part(li.email, '@', 2);
+  if v_email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then raise exception 'Enter a valid work email.' using errcode = '22023'; end if;
+  if private.ops_personal_domain(v_domain) and v_email <> li.email then
+    raise exception 'Use the address we wrote to (%).', li.email using errcode = '22023';
+  elsif not private.ops_personal_domain(v_domain) and split_part(v_email, '@', 2) <> v_domain then
+    raise exception 'Use your work email at %.', v_domain using errcode = '22023';
   end if;
   update private.ops_listings set status = 'confirmed', confirmed = d, updated_at = now(),
-    permission = jsonb_build_object('name', v_name, 'designation', v_title, 'work_email', v_email, 'at', now(), 'notice_version', '2026-12-10-listing-v1')
+    permission = jsonb_build_object('name', v_name, 'designation', v_title, 'work_email', v_email, 'at', now(), 'notice_version', '2026-12-10-listing-v2')
   where id = li.id;
-  perform private.ops_listing_event(li.email, 'permission', 'Permission to publish ' || (d->>'title') || ' given by ' || v_name || ', ' || v_title);
+  perform private.ops_listing_event(li.email, 'permission', 'Permission to publish ' || (d->>'title') || ' given through the link by ' || v_name || ', ' || v_title
+    || ' (' || v_email || ', not yet verified)');
   perform private.ops_event('employer confirmed listing', l.company || ' · ' || (d->>'title'));
   return 'confirmed';
 exception when invalid_text_representation then
   raise exception 'Check the numbers and dates you entered.' using errcode = '22023';
 end $$;
 
--- The first person to join an onboarded company that has no active owner becomes its owner.
-create or replace function private.ops_listing_owner() returns trigger language plpgsql security definer set search_path = '' as $$
+-- Signed-in employer side: verify the exact consenting work email, then claim ownership.
+create or replace function private.ops_verified_employer() returns public.profiles language plpgsql stable security definer set search_path = '' as $$
+declare p public.profiles;
 begin
-  if new.active and new.role <> 'owner'
-     and exists (select 1 from private.ops_listings where company_id = new.company_id)
-     and not exists (select 1 from public.company_members m where m.company_id = new.company_id and m.role = 'owner' and m.active and m.user_id <> new.user_id) then
-    new.role := 'owner';
+  select * into p from public.profiles where id = private.require_user();
+  if p.account_kind is distinct from 'employer' or p.status <> 'active' or p.email_verified_at is null or p.email is null then
+    raise exception 'Sign in with a verified KaamSetu employer account.' using errcode = '42501';
   end if;
-  return new;
+  return p;
 end $$;
-create trigger company_members_listing_owner before insert or update of active, role on public.company_members
-  for each row execute function private.ops_listing_owner();
+
+create or replace function public.my_listing_requests() returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare p public.profiles := private.ops_verified_employer();
+begin
+  return jsonb_build_object(
+    'verify', coalesce((select jsonb_agg(jsonb_build_object('id', li.id, 'company', l.company, 'title', li.confirmed->>'title', 'city', li.confirmed->>'city',
+        'name', li.permission->>'name', 'designation', li.permission->>'designation'))
+      from private.ops_listings li join private.ops_leads l on l.email = li.email
+      where li.status = 'confirmed' and lower(li.permission->>'work_email') = lower(p.email) and not (li.permission ? 'email_verified_at')), '[]'),
+    'ownership', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'company', c.display_name, 'expires_at', i.expires_at))
+      from private.ops_owner_invitations i join public.companies c on c.id = i.company_id
+      where i.status = 'pending' and i.expires_at > now() and i.user_id = p.id and i.email = lower(p.email)), '[]'));
+end $$;
+
+create or replace function public.verify_listing_email(p_listing uuid) returns boolean language plpgsql security definer set search_path = '' as $$
+declare p public.profiles := private.ops_verified_employer(); li private.ops_listings;
+begin
+  select * into li from private.ops_listings where id = p_listing for update;
+  if li.id is null or li.status <> 'confirmed' or lower(li.permission->>'work_email') is distinct from lower(p.email) or li.permission ? 'email_verified_at' then
+    raise exception 'There is no permission waiting for %.', p.email using errcode = 'P0002';
+  end if;
+  update private.ops_listings set updated_at = now(),
+    permission = permission || jsonb_build_object('email_verified_at', now(), 'verified_user_id', p.id) where id = li.id;
+  perform private.ops_listing_event(li.email, 'permission', 'Work email ' || p.email || ' verified by signing in to KaamSetu');
+  perform private.audit('listing.permission_verified', 'ops_listing', li.id);
+  return true;
+end $$;
+
+create or replace function public.accept_listing_ownership(p_invitation uuid) returns uuid language plpgsql security definer set search_path = '' as $$
+declare p public.profiles := private.ops_verified_employer(); inv private.ops_owner_invitations;
+begin
+  select * into inv from private.ops_owner_invitations where id = p_invitation for update;
+  if inv.id is null or inv.status <> 'pending' or inv.expires_at <= now() or inv.user_id <> p.id or inv.email <> lower(p.email) then
+    raise exception 'Invitation not found' using errcode = 'P0002';
+  end if;
+  perform 1 from public.companies where id = inv.company_id for update;  -- serialises concurrent owner claims
+  if exists (select 1 from public.company_members where company_id = inv.company_id and role = 'owner' and active) then
+    update private.ops_owner_invitations set status = 'revoked' where id = inv.id;
+    raise exception 'This company already has an owner.' using errcode = '23505';
+  end if;
+  if exists (select 1 from public.company_members where user_id = p.id and active) then
+    raise exception 'This account already belongs to a company' using errcode = '23505';
+  end if;
+  insert into public.company_members (company_id, user_id, role) values (inv.company_id, p.id, 'owner')
+  on conflict (company_id, user_id) do update set active = true, role = 'owner';
+  update private.ops_owner_invitations set status = 'accepted', accepted_at = now() where id = inv.id;
+  perform private.audit('member.joined', 'company_member', p.id, inv.company_id, jsonb_build_object('role', 'owner', 'via', 'listing'));
+  return inv.company_id;
+end $$;
 
 revoke all on function private.ops_field(jsonb, text, integer, boolean), private.ops_num(jsonb, text, bigint, bigint, boolean),
   private.ops_listing_clean(jsonb, boolean), private.ops_listing_event(text, text, text), private.ops_listing_by_token(text),
-  private.ops_listing_owner() from public, anon, authenticated, service_role;
+  private.ops_personal_domain(text), private.ops_verified_employer() from public, anon, authenticated, service_role;
 revoke all on function public.ops_sourcing_claim(), public.ops_sourcing_state(), public.ops_sourcing_action(jsonb),
-  public.ops_listing_state(), public.ops_listing_action(jsonb), public.ops_listing_view(text), public.ops_listing_submit(text, jsonb)
+  public.ops_listing_state(), public.ops_listing_action(jsonb), public.ops_listing_view(text), public.ops_listing_submit(text, jsonb),
+  public.my_listing_requests(), public.verify_listing_email(uuid), public.accept_listing_ownership(uuid)
   from public, anon, authenticated, service_role;
-grant execute on function public.ops_sourcing_state(), public.ops_sourcing_action(jsonb), public.ops_listing_state(), public.ops_listing_action(jsonb) to authenticated;
+grant execute on function public.ops_sourcing_state(), public.ops_sourcing_action(jsonb), public.ops_listing_state(), public.ops_listing_action(jsonb),
+  public.my_listing_requests(), public.verify_listing_email(uuid), public.accept_listing_ownership(uuid) to authenticated;
 grant execute on function public.ops_sourcing_claim(), public.ops_listing_view(text), public.ops_listing_submit(text, jsonb) to service_role;
 
 create or replace function public.schema_version()
