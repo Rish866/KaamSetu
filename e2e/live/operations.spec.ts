@@ -231,3 +231,32 @@ test('a new employer confirms through the link, verifies that exact email by sig
   expect(m).toEqual({ role: 'owner', verification_status: 'approved', pub: true });
   await expect(page.getByText(`${ownerCo} hiring desk`)).toBeVisible({ timeout: 20_000 });
 });
+
+// Phase C: a Reel's tracked link, opened before signing in, is kept through sign-up and counted when the candidate applies.
+test('a tracked job link opened while signed out leads to an application that is counted for that post', async ({ browser }) => {
+  const admin = (await db.query('select id from public.profiles where email = $1', [env.adminEmail])).rows[0].id;
+  const asAdmin = async (fn: string, p: unknown) => {
+    const c = await db.connect();
+    try {
+      await c.query('begin'); await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [admin]);
+      const r = await c.query(`select public.${fn}($1::jsonb) r`, [JSON.stringify(p)]); await c.query('commit'); return r.rows[0].r;
+    } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+  };
+  const listing = (await db.query(`select id, job_id from private.ops_listings where status = 'published' and email = $1`, [`hiring-${run}@${env.qaDomain}`])).rows[0];
+  expect(listing, 'published listing from the previous test').toBeTruthy();
+  expect(await asAdmin('ops_content_action', { action: 'prepare', listing_id: listing.id, languages: ['en'], channel: 'instagram' })).toEqual({ prepared: 1, skipped: 0 });
+  const code = (await db.query(`select code from private.ops_campaigns where listing_id = $1 and language = 'en'`, [listing.id])).rows[0].code;
+
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`${env.base}/candidate/job?id=${listing.job_id}&ref=${code}`);
+  await expect(page).toHaveURL(/\/login/, { timeout: 20_000 });
+  await register(page, 'candidate', { name: `QA Reel Candidate ${run}`, email: qaEmail('reel') }, password);
+  await expectPortal(page, 'candidate');
+  await btn(page, 'Open job').click();
+  await expect(page).toHaveURL(new RegExp(`/candidate/job\\?id=${listing.job_id}`));
+  await btn(page, 'Apply with my profile').click();
+  await btn(page, 'Send application').click();
+  await expect(page.getByText('Application sent. Track it under Applications.')).toBeVisible({ timeout: 20_000 });
+  const n = (await db.query(`select count(*)::int n from private.ops_campaign_applications a join private.ops_campaigns c on c.id = a.campaign_id where c.code = $1`, [code])).rows[0].n;
+  expect(n).toBe(1);
+});
