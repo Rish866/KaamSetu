@@ -35,6 +35,7 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
   - Isolation: a second employer cannot set the CTC, read `company_hires`, see milestones (RLS) or report on another employer's hire. Employers and candidates cannot reach the closing state, invoicing, the timeline or invoice rows. The employer sees its invoice only after it is marked sent.
   - Live-stack spec: a hire reaches day 30 through the real functions; Admin's Closing & billing shows the CTC and full history, prepares one ₹24,990 draft, and a retry creates nothing.
 - Local results: lint, typecheck, unit 41, workers 10, db 192, web build, browser 66.
+- **Staging passed on `2995787`:** [CI 48657772031](https://github.com/Rish866/KaamSetu/actions/runs/48657772031), all 7 jobs green. The real-Postgres job ran the 4 closing tests, with retries sent in parallel. The live-stack job ran `closing: hire, verified joining and day 30 lead to one invoice draft from Admin` (8.8 s; 44 live specs passed). The first CI run on `ac75426` failed lint (an apostrophe in UI text and an unused import). My local lint check had shown only the last output line, which hid the error. Fixed in `2995787`.
 - Not done: production dry-run and apply (owner approvals), CA-approved invoice format, real invoicing (on hold).
 
 ## Phase C — content and candidate acquisition (Kiro, started 10 Dec 2026 IST; staging only)
