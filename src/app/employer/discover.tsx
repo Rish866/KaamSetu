@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AppShell } from '../../components/AppShell';
+import { SentInvitations } from '../../components/SentInvitations';
 import { LocationPicker } from '../../components/LocationPicker';
 import { Banner, Chips, ConfirmDialog, Field, Row, SectionHead, StateView, unwrap, useLoad } from '../../components/kit';
 import { Card, Pill, PrimaryButton } from '../../components/ui';
@@ -20,7 +21,7 @@ export default function Discover() {
   const jobs = useLoad(async () => m ? (unwrap(await supabase.from('jobs').select('id,title').eq('company_id', m.company.id).eq('status', 'published').order('created_at', { ascending: false })) ?? []) : [], [m?.company.id]);
   const [jobId, setJobId] = useState<string | null>(null); const [skill, setSkill] = useState(''); const [places, setPlaces] = useState<Place[]>([]); const [minY, setMinY] = useState(''); const [maxY, setMaxY] = useState('');
   const [results, setResults] = useState<Cand[] | null>(null); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
-  const [open, setOpen] = useState<string | null>(null); const [inviting, setInviting] = useState<Cand | null>(null); const [note, setNote] = useState('');
+  const [open, setOpen] = useState<string | null>(null); const [inviting, setInviting] = useState<Cand | null>(null); const [note, setNote] = useState(''); const [shift, setShift] = useState(''); const [days, setDays] = useState('5');
   const selected = jobId ?? (jobs.data ?? [])[0]?.id ?? null;
 
   async function search() {
@@ -50,9 +51,12 @@ export default function Discover() {
           <Text style={styles.small}>Name, email, phone and resume are hidden until the candidate applies or accepts and later agrees to share contact details.</Text></Card>)}</>}
       </>}
     </StateView>
-    <ConfirmDialog visible={!!inviting} title="Invite this candidate?" message="They will see the job and your message, and can accept, decline or ignore it. Each candidate can be invited once per job." confirmLabel="Send invitation" onCancel={() => setInviting(null)}
-      onConfirm={async () => { const c = inviting!; const { error } = await supabase.rpc('invite_candidate', { p_job: selected, p_candidate: c.candidate_id, p_message: note.trim() || null }); if (error) throw error; setInviting(null); setResults((r) => r?.filter((x) => x.candidate_id !== c.candidate_id) ?? r); setMsg({ tone: 'success', text: 'Invitation sent.' }); }}>
+    <ConfirmDialog visible={!!inviting} title="Invite this candidate?" message="They will see the job, salary, location, your shift, why it matches them and how many days you will take to respond after they accept. They can accept, decline or later withdraw. Each candidate can be invited once per job; you make every hiring decision." confirmLabel="Send invitation" onCancel={() => setInviting(null)}
+      onConfirm={async () => { const c = inviting!; const { error } = await supabase.rpc('invite_candidate_verified', { p_job: selected, p_candidate: c.candidate_id, p_shift: shift.trim(), p_respond_days: Number(days), p_message: note.trim() || null }); if (error) throw error; setInviting(null); setResults((r) => r?.filter((x) => x.candidate_id !== c.candidate_id) ?? r); setMsg({ tone: 'success', text: 'Invitation sent.' }); }}>
+      <Field label="Shift and working hours" value={shift} onChangeText={setShift} maxLength={100} placeholder="Day shift, 9:00 to 18:00, Monday to Saturday" />
+      <Chips label="You will respond within (after they accept)" options={['2', '3', '5', '7', '10', '14'].map((d) => ({ id: d, label: `${d} days` }))} selected={[days]} onToggle={setDays} />
       <Field label="Message (optional)" value={note} onChangeText={setNote} multiline maxLength={1000} placeholder="Why you think they would be a good fit" /></ConfirmDialog>
+    {selected && allowed && <SentInvitations job={selected} />}
   </AppShell>;
 }
 const styles = StyleSheet.create({ head: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' }, title: { color: colors.ink, fontSize: 18, fontWeight: '900' }, muted: { color: colors.inkSoft, fontSize: 14, lineHeight: 20 }, small: { color: colors.inkSoft, fontSize: 12 } });

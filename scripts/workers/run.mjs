@@ -155,6 +155,9 @@ async function ops() {
   const r = t.data ?? {};
   if (r.paused) { bump('ops_paused'); return; }
   bump('ops_tasks_prepared', r.processed ?? 0); bump('ops_task_errors', r.failed ?? 0);
+  const inv = await db.rpc('invitation_reminders_run');  // verified invitations: one reminder, one overdue notice (202612160001)
+  if (inv.error && inv.error.code !== 'PGRST202') throw inv.error;
+  if (inv.data) { bump('invitations_reminded', inv.data.reminded ?? 0); bump('invitations_overdue', inv.data.overdue ?? 0); }
   const waiting = await must(db.rpc('ops_video_pending'));
   if (!waiting) return;
   if (spawnSync('ffmpeg', ['-version']).status !== 0) { bump('ops_videos_waiting_for_ffmpeg', waiting); return; }

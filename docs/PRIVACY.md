@@ -90,6 +90,10 @@ See docs/OPERATIONS.md section 5. **[LEGAL]** confirm DPDP Board and CERT-In rep
 * A job link shared in a KaamSetu post carries an 8-character campaign code. The candidate's browser stores the code locally for up to 30 days; after the candidate applies to that job, KaamSetu records which post the application came from. No visit, click, device or advertising identifier is collected.
 * **[LEGAL]** whether the privacy notice needs a line on campaign attribution.
 
+## Verified employer invitations (added 2026-12-11, migration 202612160001)
+* Accepting an invitation shares the candidate's profile with that employer for that opening only. Phone and email are shared only with a separate tick for that opening, and each view is logged. Withdrawing ends the application and stops contact sharing. Reminder emails are optional mail.
+* **[LEGAL]** wording of the per-opening contact consent; whether the global contact-sharing consent and the per-opening consent should be merged in the notice.
+
 ## Items that need legal approval before public launch (consolidated)
 1. **Grievance contact:** name of the Grievance Officer / Data Protection contact, postal address, response time (privacy@getkaamsetu.in works since 2026-11-24).
 2. **Retention periods:** values in `public.retention_policies` (180/90/365/1095 days) and a policy for inactive accounts (none automated).
