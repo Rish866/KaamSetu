@@ -61,4 +61,8 @@ verify_jwt = false
 [functions.zoho-connect]
 verify_jwt = false
 
+# Public employer listing confirmation; the link token is checked in the database.
+[functions.listing-confirm]
+verify_jwt = false
+
 
