@@ -1073,6 +1073,8 @@ export type Database = {
       cancel_privacy_request: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_company uuid) => TABLE(interview_id uuid, application_id uuid, job_title text, candidate_name text, proposed_at timestamp with time zone, mode text, meeting_details text, status text, response_note text) */
       company_interviews: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_job uuid) => jsonb */
+      company_job_invitations: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_company uuid) => TABLE(job_id uuid, title text, status job_status, moderation_hold text, work_mode text, city text, salary_min integer, salary_max integer, salary_period text, applicants integer, new_applicants integer, published_at timestamp with time zone, created_at timestamp with time zone, closes_at timestamp with time zone) */
       company_jobs: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_company uuid) => SETOF jsonb */
@@ -1109,8 +1111,12 @@ export type Database = {
       get_applicant_resume: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_applications uuid[]) => TABLE(application_id uuid, joining_date date, milestones jsonb) */
       hiring_status: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_invitation uuid) => TABLE(email text, phone text) */
+      invitation_contact: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_job uuid, p_candidate uuid, p_message text DEFAULT NULL::text) => uuid */
       invite_candidate: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_job uuid, p_candidate uuid, p_shift text, p_respond_days integer, p_message text DEFAULT NULL::text) => uuid */
+      invite_candidate_verified: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_company uuid, p_email text, p_role company_role) => uuid */
       invite_company_member: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_job uuid) => TABLE(application_id uuid, relocation text, max_office_days smallint, commute_note text, notice_days integer, location_label text) */
@@ -1153,6 +1159,8 @@ export type Database = {
       ops_content_action: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       ops_content_state: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
+      ops_invitation_state: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_email text) => jsonb */
       ops_lead_history: { Args: Record<string, unknown>; Returns: unknown };
       /** (p jsonb) => jsonb */
@@ -1203,6 +1211,8 @@ export type Database = {
       respond_to_invitation: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_application uuid, p_accept boolean, p_reason text DEFAULT NULL::text, p_outcome_tag text DEFAULT NULL::text) => void */
       respond_to_offer: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_invitation uuid, p_accept boolean, p_share_contact boolean DEFAULT false) => void */
+      respond_verified_invitation: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_invitation uuid) => void */
       revoke_company_invitation: { Args: Record<string, unknown>; Returns: unknown };
       /** () => event_trigger */
@@ -1243,6 +1253,8 @@ export type Database = {
       verify_listing_email: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_application uuid, p_outcome_tag text DEFAULT NULL::text) => void */
       withdraw_application: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_invitation uuid) => void */
+      withdraw_invitation: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_application uuid, p_reason text, p_outcome_tag text DEFAULT NULL::text) => void */
       withdraw_offer: { Args: Record<string, unknown>; Returns: unknown };
     };
