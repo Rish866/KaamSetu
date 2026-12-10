@@ -81,6 +81,11 @@ See docs/OPERATIONS.md section 5. **[LEGAL]** confirm DPDP Board and CERT-In rep
 * Interview, offer, joining and 30-day records are kept for the placement; fees are charged to employers only, on terms the founder records per employer. Invoice drafts are never sent automatically.
 * **[LEGAL]** notice text for team-assisted placements; whether the per-opening permission is adequate consent for sharing with an employer that is not on KaamSetu; retention of placement records and invoices after account deletion (invoices keep the candidate's name as a financial record).
 
+## Employer listing permission (added 2026-12-10, migration 202612140001)
+* The founder sends a private 14-day link to the employer's published business address. The link only proves access to the link. The employer confirms the job details and records who gives permission (name, designation, work email). That person then verifies the exact email by signing in to a verified KaamSetu employer account. The founder checks the person's authority to hire and records how before publishing. KaamSetu stores the answers, times, notice version `2026-12-10-listing-v2` and the founder's note; the link is stored only as a hash and no IP address is kept.
+* A published listing creates a verified company record (domain verification only for business domains; GSTIN or CIN for personal mail domains) and one owner invitation that only the verified person can accept.
+* **[LEGAL]** permission wording on the confirmation page; whether a business-email link is sufficient verification for publishing on the employer's behalf; retention of declined listings.
+
 ## Items that need legal approval before public launch (consolidated)
 1. **Grievance contact:** name of the Grievance Officer / Data Protection contact, postal address, response time (privacy@getkaamsetu.in works since 2026-11-24).
 2. **Retention periods:** values in `public.retention_policies` (180/90/365/1095 days) and a policy for inactive accounts (none automated).

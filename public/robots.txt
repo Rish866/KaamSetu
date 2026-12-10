@@ -6,5 +6,6 @@ Disallow: /employer
 Disallow: /post-job
 Disallow: /reset-password
 Disallow: /maintenance
+Disallow: /confirm-listing
 
 Sitemap: https://www.getkaamsetu.in/sitemap.xml

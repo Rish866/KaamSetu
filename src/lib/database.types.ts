@@ -1001,6 +1001,8 @@ export type Database = {
     Functions: {
       /** (p_invitation uuid) => uuid */
       accept_company_invitation: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_invitation uuid) => uuid */
+      accept_listing_ownership: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_resume uuid, p_skills text[], p_headline text DEFAULT NULL::text) => void */
       accept_resume_extraction: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_status verification_status DEFAULT 'pending'::verification_status) => TABLE(company_id uuid, legal_name text, display_name text, city text, website text, industry text, company_size text, registered_address text, status verification_status, identifier_type text, identifier_value text, evidence_path text, submitted_at timestamp with time zone, owner_name text, owner_email text, reason text) */
@@ -1138,6 +1140,8 @@ export type Database = {
       /** () => TABLE(job_id uuid, score numeric, eligible boolean, match jsonb) */
       my_job_matches: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
+      my_listing_requests: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
       my_membership: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       my_placement_requests: { Args: Record<string, unknown>; Returns: unknown };
@@ -1147,6 +1151,10 @@ export type Database = {
       ops_action: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_email text) => jsonb */
       ops_lead_history: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p jsonb) => jsonb */
+      ops_listing_action: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
+      ops_listing_state: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_client_id text, p_client_secret text, p_refresh_token text, p_account_id text, p_from text, p_dc text DEFAULT 'in'::text) => boolean */
       ops_mail_connect: { Args: Record<string, unknown>; Returns: unknown };
       /** () => boolean */
@@ -1225,6 +1233,8 @@ export type Database = {
       transition_application: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_company uuid, p_fields jsonb) => void */
       update_company_profile: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_listing uuid) => boolean */
+      verify_listing_email: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_application uuid, p_outcome_tag text DEFAULT NULL::text) => void */
       withdraw_application: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_application uuid, p_reason text, p_outcome_tag text DEFAULT NULL::text) => void */

@@ -1,3 +1,4 @@
+import { ListingRequests } from '../../components/ListingRequests';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -50,6 +51,7 @@ export default function EmployerHome() {
   return <AppShell role="Employer" title={m ? `${m.company.display_name} hiring desk` : 'Employer workspace'} subtitle={m ? `${labelize(status)} · ${labelize(m.role)}` : `Welcome, ${access?.display_name}`}>
     {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}
     <StateView loading={membership.loading} error={membership.error} onRetry={membership.reload}>
+      <ListingRequests canOwn={!m} onDone={async (text) => { setMsg({ tone: 'success', text }); await membership.reload(); }} onError={(text) => setMsg({ tone: 'error', text })} />
       {!m && <>
         {(invites.data ?? []).map((i) => <Card key={i.id} style={styles.row}><View style={{ flex: 1 }}><Text style={styles.title}>{i.company_name} invited you as {i.role}</Text><Text style={styles.muted}>Accepting gives you access to the jobs and applicants of that company.</Text></View><PrimaryButton label="Accept invitation" onPress={() => act(() => supabase.rpc('accept_company_invitation', { p_invitation: i.id }), 'Welcome to the team.')} /></Card>)}
         <Card style={{ gap: 14 }}><Pill tone="saffron">Step 1 of 2</Pill><Text style={styles.h}>Create your company workspace</Text><Text style={styles.muted}>Use the registered legal name. You will verify the company next. Jobs stay private until the trust team approves it.</Text>
