@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { friendlyError, labelize } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme';
-import { Banner, Chips, SectionHead, StateView, unwrap, useLoad } from './kit';
+import { Banner, Chips, StateView, unwrap, useLoad } from './kit';
 import { Card, Metric, Pill, PrimaryButton } from './ui';
 
 // Admin → Business Operations → Closing & billing (migration 202612170001). One row per hire at an employer onboarded
@@ -38,7 +38,7 @@ export function ClosingBilling() {
         <Metric label="Ready to invoice" value={`${hires.filter((h) => h.blockers.length === 0 && !h.invoice).length}`} icon="document-text-outline" />
         <Metric label="Invoice drafts" value={`${hires.filter((h) => h.invoice).length}`} icon="receipt-outline" />
       </View>
-      <Text style={styles.muted}>An invoice draft needs: an accepted offer with the annual CTC, joining confirmed by the other side, day 30 confirmed with no early exit, and fee terms saved for the employer with where they were agreed in writing. The proposed fee is 8.33% of annual CTC after 30 active days, but only the employer's written terms are used (and the CA-approved format before sending).</Text>
+      <Text style={styles.muted}>An invoice draft needs: an accepted offer with the annual CTC, joining confirmed by the other side, day 30 confirmed with no early exit, and fee terms saved for the employer with where they were agreed in writing. The proposed fee is 8.33% of annual CTC after 30 active days, but only the written terms of the employer are used (and the CA-approved format before sending).</Text>
       <Chips options={views} selected={[view]} onToggle={setView} />
       {shown.length === 0 && <Card><Text style={styles.muted}>Nothing here.</Text></Card>}
       {shown.map((h) => <HireCard key={h.application_id} h={h} onInvoice={() => invoice(h)} />)}
