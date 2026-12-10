@@ -233,6 +233,51 @@ test('a new employer confirms through the link, verifies that exact email by sig
   await expect(page.getByText(`${ownerCo} hiring desk`)).toBeVisible({ timeout: 20_000 });
 });
 
+// Phase C part 2: a verified employer's invitation, seen and answered by the candidate, with per-opening contact consent.
+test('verified invitation: the candidate sees the facts, accepts with contact sharing, the employer sees contact, then the candidate withdraws', async ({ browser }) => {
+  const owner = (await db.query('select id from public.profiles where email = $1', [qaEmail('owner')])).rows[0];
+  const job = (await db.query(`select li.job_id from private.ops_listings li where li.email = $1 and li.status = 'published'`, [`hiring-${run}@${env.qaDomain}`])).rows[0].job_id;
+  const candEmail = qaEmail('invitee');
+  const cand = await (await browser.newContext()).newPage();
+  await register(cand, 'candidate', { name: `QA Invitee ${run}`, email: candEmail }, password);
+  await expectPortal(cand, 'candidate');
+  await db.query(`update public.candidate_profiles set discovery_enabled = true, headline = 'QA retail associate',
+      current_location_id = (select id from public.locations where city = 'Thane' and locality is null and kind in ('city','district') order by kind = 'city' desc limit 1)
+    where user_id = (select id from public.profiles where email = $1)`, [candEmail]);
+  const candId = (await db.query('select id from public.profiles where email = $1', [candEmail])).rows[0].id;
+  const c = await db.connect();
+  try {
+    await c.query('begin'); await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [owner.id]);
+    await c.query(`select public.invite_candidate_verified($1, $2, 'Day shift, 10:00 to 19:00', 3, 'Your retail experience fits our Thane store.')`, [job, candId]);
+    await c.query('commit');
+  } finally { c.release(); }
+
+  await cand.goto(`${env.base}/candidate/applications`);
+  await expect(cand.getByText('Store Associate', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(cand.getByText(/Day shift, 10:00 to 19:00/)).toBeVisible();
+  await expect(cand.getByText(/The employer will respond within 3 days after you accept/)).toBeVisible();
+  await btn(cand, 'Also share my phone and email with this employer for this opening').click();
+  await btn(cand, 'Accept and apply').click();
+  await expect(cand.getByText(/Only this employer sees your profile for this opening/)).toBeVisible();
+  await expect(cand.getByText('Your phone and email are shared with this employer for this opening.')).toBeVisible();
+
+  const emp = await (await browser.newContext()).newPage();
+  await signIn(emp, 'employer', { email: qaEmail('owner') }, password); await expectPortal(emp, 'employer');
+  await emp.goto(`${env.base}/employer/discover`);
+  await expect(emp.getByText('Invitations for this job')).toBeVisible({ timeout: 20_000 });
+  await expect(emp.getByText(`QA Invitee ${run}`)).toBeVisible();
+  await btn(emp, 'Show phone and email').click();
+  await expect(emp.getByText(candEmail)).toBeVisible();
+  expect((await db.query('select count(*)::int n from public.contact_disclosures where candidate_id = $1', [candId])).rows[0].n).toBe(1);
+
+  await btn(cand, 'Withdraw').click();
+  await expect(cand.getByText(/The employer no longer sees your details for this opening/)).toBeVisible();
+  await emp.reload();
+  await expect(emp.getByText('Withdrawn', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(emp.getByText(`QA Invitee ${run}`)).toHaveCount(0);
+  await expect(emp.getByRole('button', { name: 'Show phone and email', exact: true })).toHaveCount(0);
+});
+
 // Phase C: approved, published job → the REAL video worker renders the Reel → batch approval and post receipt in
 // Admin → signed-out visitor opens the tracked link → signs up → returns to that job → applies → counted once for that post.
 test('content: render with the real worker, approve, record the post, then a tracked link leads to one counted application', async ({ browser }) => {
