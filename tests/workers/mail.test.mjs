@@ -44,27 +44,31 @@ function fakeDb(claims, saved = null) {
   } };
 }
 
-test('a run syncs the inbox first, then sends approved drafts; no-MX addresses are not sent', async () => {
+test('a run syncs replies for emailed contacts and never sends, even with approved drafts waiting', async () => {
   const requests = [];
   const fetcher = async (url, init = {}) => {
-    requests.push([String(url).replace(/\?.*/, ''), init.method ?? 'GET', init.body ? String(init.body) : '']);
+    requests.push([String(url).replace(/\?.*/, ''), init.method ?? 'GET']);
     if (String(url).includes('/oauth/v2/token')) return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 });
     if (String(url).includes('/messages/search')) return new Response(JSON.stringify({ data: [{ messageId: '9', fromAddress: 'hr@a.example', subject: 'Re', summary: 'Yes' }] }), { status: 200 });
-    if (String(url).endsWith('/messages')) return new Response(JSON.stringify({ data: { messageId: 'z1' } }), { status: 200 });
     return new Response('{}', { status: 404 });
   };
-  const db = fakeDb([{ id: 't1', to_address: 'hr@b.example', subject: 'Free KaamSetu listing', body: 'Hi' }, { id: 't2', to_address: 'hr@nomx.example', subject: 's', body: 'b' }]);
+  const db = fakeDb([{ id: 't1', to_address: 'hr@b.example', subject: 'Free KaamSetu listing', body: 'Hi' }]);
   const counts = {}; const bump = (k, n = 1) => { counts[k] = (counts[k] ?? 0) + n; };
-  const resolveMx = async (d) => { if (d === 'nomx.example') { const e = new Error('x'); e.code = 'ENODATA'; throw e; } return [{ exchange: 'mx' }]; };
-  await runMail(db, bump, { env, fetcher, resolveMx });
-  assert.deepEqual(db.calls.map((c) => c[0]), ['ops_mail_credentials', 'ops_mail_watchlist', 'ops_mail_inbound', 'ops_mail_claim', 'ops_mail_sent', 'ops_mail_sent']);
+  await runMail(db, bump, { env, fetcher });
+  assert.deepEqual(db.calls.map((c) => c[0]), ['ops_mail_credentials', 'ops_mail_watchlist', 'ops_mail_inbound']);
   assert.equal(db.calls[2][1].p_messages[0].kind, 'reply');
-  assert.deepEqual(db.calls[4][1], { p_id: 't1', p_ok: true, p_message_id: 'z1' });
-  assert.equal(db.calls[5][1].p_bounced, true);
-  const send = requests.find((r) => r[0].endsWith('/api/accounts/123/messages'));
-  assert.equal(send[1], 'POST'); assert.deepEqual(JSON.parse(send[2]), { fromAddress: env.ZOHO_FROM, toAddress: 'hr@b.example', subject: 'Free KaamSetu listing', content: 'Hi', mailFormat: 'plaintext' });
+  assert.ok(!requests.some((r) => r[0].endsWith('/messages') && r[1] === 'POST'), 'no Zoho send request');
   assert.ok(requests.every((r) => r[0].startsWith('https://accounts.zoho.in/') || r[0].startsWith('https://mail.zoho.in/')));
-  assert.deepEqual(counts, { mail_inbox_checked: 1, mail_events_recorded: 1, mail_sent: 1, mail_no_mail_server: 1 });
+  assert.deepEqual(counts, { mail_connected: 1, mail_watching: 1, mail_inbox_checked: 1, mail_events_recorded: 1, mail_sending_disabled: 1 });
+});
+
+test('with no emailed contacts the run only checks the connection and records it', async () => {
+  const db = fakeDb([]); db.rpc = ((orig) => async (fn, a) => fn === 'ops_mail_watchlist' ? (db.calls.push([fn, a]), { data: { since: null, emails: [] }, error: null }) : orig(fn, a))(db.rpc);
+  const urls = []; const counts = {};
+  await runMail(db, (k, n = 1) => { counts[k] = (counts[k] ?? 0) + n; }, { env, fetcher: async (url) => { urls.push(String(url)); return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 }); } });
+  assert.deepEqual(urls, ['https://accounts.zoho.in/oauth/v2/token']);
+  assert.deepEqual(db.calls.at(-1)[1].p_messages, []);
+  assert.deepEqual(counts, { mail_connected: 1, mail_watching: 0, mail_inbox_checked: 1, mail_sending_disabled: 1 });
 });
 
 test('without configuration nothing is called; a Zoho sign-in failure is recorded and raised', async () => {
@@ -78,15 +82,12 @@ test('without configuration nothing is called; a Zoho sign-in failure is recorde
 
 test('the connection saved in Admin is used before GitHub secrets', async () => {
   const urls = [];
-  const db = fakeDb([{ id: 't1', to_address: 'hr@b.example', subject: 's', body: 'b' }],
-    { clientId: 'cid', clientSecret: 'cs', refreshToken: 'saved-rt', accountId: '999', from: 'owner@getkaamsetu.in', dc: 'in' });
-  await runMail(db, () => {}, { env, resolveMx: async () => [{ exchange: 'mx' }], fetcher: async (url, init = {}) => {
+  const db = fakeDb([], { clientId: 'cid', clientSecret: 'cs', refreshToken: 'saved-rt', accountId: '999', from: 'owner@getkaamsetu.in', dc: 'in' });
+  await runMail(db, () => {}, { env, fetcher: async (url, init = {}) => {
     urls.push([String(url).replace(/\?.*/, ''), init.body ? String(init.body) : '']);
     if (String(url).includes('/oauth/v2/token')) return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 });
-    if (String(url).includes('/messages/search')) return new Response(JSON.stringify({ data: [] }), { status: 200 });
-    return new Response(JSON.stringify({ data: { messageId: 'z' } }), { status: 200 });
+    return new Response(JSON.stringify({ data: [] }), { status: 200 });
   } });
   assert.match(urls[0][1], /refresh_token=saved-rt/);
-  const send = urls.find((u) => u[0].endsWith('/api/accounts/999/messages'));
-  assert.equal(JSON.parse(send[1]).fromAddress, 'owner@getkaamsetu.in');
+  assert.ok(urls.some((u) => u[0] === 'https://mail.zoho.in/api/accounts/999/messages/search'));
 });

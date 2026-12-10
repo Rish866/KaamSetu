@@ -40,5 +40,5 @@ test('worker records a provider error without treating it as an empty snapshot',
   }};
   await runEmployerSourcing(db,(counter) => counters.push(counter),async () => { throw new Error('timeout'); });
   assert.deepEqual(calls,[['ops_sourcing_claim',undefined],['ops_sourcing_finish',{p_feed:'feed',p_lease:'lease',p_openings:[],p_error:true}]]);
-  assert.deepEqual(counters,['sourcing_feed_retries']);
+  assert.deepEqual(counters,['sourcing_feeds_due','sourcing_feed_retries']);
 });

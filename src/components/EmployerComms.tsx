@@ -6,10 +6,11 @@ import { colors } from '../theme';
 import { Banner, Chips, Field, Row, SectionHead, StateView, unwrap, useLoad } from './kit';
 import { Card, Metric, Pill, PrimaryButton } from './ui';
 
-// Admin → Business Operations → Email & CRM (migration 202612100001). Sending happens only for drafts the founder
-// approved, through the founder's Zoho Mail account, within the daily limit; replies, bounces and opt-outs stop follow-ups.
+// Admin → Business Operations → Email & CRM. Zoho Mail is reply tracking only (migration 202612130001): KaamSetu never
+// sends from the mailbox. The founder sends approved drafts personally and presses Mark as sent; replies, bounces and
+// opt-outs from those contacts are synced and stop follow-ups.
 type MailState = { sending_enabled: boolean; auto_followups: boolean; daily_limit: number; followup_days: number; max_followups: number;
-  last_sync: string | null; last_sync_error: string | null; connected_from: string | null; connected_at: string | null; sent_today: number; waiting_to_send: number; replies_7d: number; bounces_7d: number };
+  last_sync: string | null; last_sync_error: string | null; connected_from: string | null; connected_at: string | null; watching?: number; sent_today: number; waiting_to_send: number; replies_7d: number; bounces_7d: number };
 type Lead = { email: string; company: string; role: string; status: string; next_followup: string | null };
 type Event = { at: string; kind: string; detail: string | null };
 const kindLabel: Record<string, string> = { created: 'Added', status: 'Status', drafted: 'Draft ready', approved: 'Approved', withheld: 'Withheld',
@@ -30,9 +31,8 @@ export function EmployerComms({ leads, onChanged }: { leads: Lead[]; onChanged: 
     if (error) { setMsg({ tone: 'error', text: friendlyError(error) }); return false; }
     setMsg({ tone: 'success', text: ok }); await Promise.all([mail.reload(), onChanged()]); return true;
   }
-  const save = (o: Partial<MailState>) => m && form && act({ action: 'mail-settings', sending_enabled: o.sending_enabled ?? m.sending_enabled,
-    auto_followups: o.auto_followups ?? m.auto_followups, daily_limit: Number(form.daily_limit), followup_days: Number(form.followup_days),
-    max_followups: Number(form.max_followups) }, 'Email settings saved.');
+  const save = () => m && form && act({ action: 'mail-settings', sending_enabled: false, auto_followups: false, daily_limit: m.daily_limit,
+    followup_days: Number(form.followup_days), max_followups: Number(form.max_followups) }, 'Follow-up settings saved.');
   const shown = leads.filter((l) => !q || `${l.company} ${l.email} ${l.role}`.toLowerCase().includes(q.toLowerCase())).slice(0, 60);
 
   return <>
@@ -40,29 +40,25 @@ export function EmployerComms({ leads, onChanged }: { leads: Lead[]; onChanged: 
     <StateView loading={mail.loading} error={mail.error} onRetry={mail.reload}>
       {m && form && <>
         <View style={styles.metrics}>
-          <Metric label="Sent today" value={`${m.sent_today} / ${m.daily_limit}`} icon="send-outline" />
-          <Metric label="Approved, waiting to send" value={`${m.waiting_to_send}`} icon="time-outline" />
+          <Metric label="Marked sent today" value={`${m.sent_today}`} icon="send-outline" />
+          <Metric label="Approved, send from Zoho" value={`${m.waiting_to_send}`} icon="time-outline" />
           <Metric label="Replies (7 days)" value={`${m.replies_7d}`} icon="chatbubbles-outline" />
           <Metric label="Bounces (7 days)" value={`${m.bounces_7d}`} icon="alert-circle-outline" />
         </View>
         <Card style={{ gap: 10 }}>
-          <SectionHead title="Zoho Mail" sub="Sends approved drafts from your Zoho address and reads replies from contacts you emailed. Nothing else in your inbox is copied." />
-          <Row><Pill tone={m.sending_enabled ? 'teal' : 'neutral'}>{m.sending_enabled ? 'Sending on' : 'Sending off'}</Pill>
-            <Pill tone={m.last_sync_error ? 'coral' : m.last_sync ? 'teal' : 'neutral'}>{m.last_sync_error ? 'Inbox sync problem' : m.last_sync ? `Inbox checked ${timeAgo(m.last_sync)}` : 'Inbox not connected yet'}</Pill></Row>
+          <SectionHead title="Zoho Mail" sub="Reply tracking only. KaamSetu reads replies, bounces and opt-outs from contacts you emailed and marked as sent. Nothing else in your inbox is copied." />
+          <Row><Pill tone="neutral">Automated sending off</Pill>
+            <Pill tone={m.last_sync_error ? 'coral' : m.last_sync ? 'teal' : 'neutral'}>{m.last_sync_error ? 'Inbox sync problem' : m.last_sync ? `Inbox checked ${timeAgo(m.last_sync)}` : m.connected_from ? 'Waiting for the first inbox check' : 'Zoho not connected'}</Pill></Row>
           {m.last_sync_error && <Text style={styles.error}>{m.last_sync_error}</Text>}
+          {m.connected_from && <Text style={styles.muted}>Watching {m.watching ?? 0} contact{m.watching === 1 ? '' : 's'} you marked as sent.</Text>}
           {m.connected_from ? <Row><Text style={styles.muted}>Connected: {m.connected_from}{m.connected_at ? ` (since ${new Date(m.connected_at).toLocaleDateString('en-IN')})` : ''}</Text>
             <PrimaryButton label="Disconnect Zoho" variant="ghost" onPress={async () => { const { error } = await supabase.rpc('ops_mail_disconnect');
               setMsg(error ? { tone: 'error', text: friendlyError(error) } : { tone: 'success', text: 'Zoho disconnected. Sending is off.' }); await mail.reload(); }} /></Row>
             : <ConnectZoho onDone={async (text) => { setMsg({ tone: 'success', text }); await mail.reload(); }} onError={(text) => setMsg({ tone: 'error', text })} />}
-          <Row><Field label="Emails per day (1-50)" value={form.daily_limit} onChangeText={(v) => setForm({ ...form, daily_limit: v })} keyboardType="number-pad" />
-            <Field label="Days before a follow-up (2-21)" value={form.followup_days} onChangeText={(v) => setForm({ ...form, followup_days: v })} keyboardType="number-pad" />
+          <Row><Field label="Days before a follow-up (2-21)" value={form.followup_days} onChangeText={(v) => setForm({ ...form, followup_days: v })} keyboardType="number-pad" />
             <Field label="Follow-ups per contact (0-3)" value={form.max_followups} onChangeText={(v) => setForm({ ...form, max_followups: v })} keyboardType="number-pad" /></Row>
-          <Chips label="Follow-up drafts" options={[{ id: 'review', label: 'I approve each one' }, { id: 'auto', label: 'Send automatically' }]}
-            selected={[m.auto_followups ? 'auto' : 'review']} onToggle={(id) => save({ auto_followups: id === 'auto' })} />
-          <Text style={styles.muted}>First introductions always need your approval. Follow-ups stop by themselves on a reply, bounce or opt-out.</Text>
-          <Row><PrimaryButton label="Save limits" variant="secondary" icon="save-outline" onPress={() => save({})} />
-            <PrimaryButton label={m.sending_enabled ? 'Stop sending' : 'Start sending'} variant={m.sending_enabled ? 'secondary' : 'primary'} icon={m.sending_enabled ? 'pause' : 'send'}
-              onPress={() => save({ sending_enabled: !m.sending_enabled })} /></Row>
+          <Text style={styles.muted}>KaamSetu does not send from your mailbox: the Zoho Mail usage policy does not allow automated sending. Copy an approved draft from Review into Zoho, send it yourself, then press “Mark as sent”. Follow-up drafts appear in Review when due and stop by themselves on a reply, bounce or opt-out.</Text>
+          <Row><PrimaryButton label="Save follow-up settings" variant="secondary" icon="save-outline" onPress={save} /></Row>
         </Card>
       </>}
     </StateView>
@@ -78,7 +74,7 @@ export function EmployerComms({ leads, onChanged }: { leads: Lead[]; onChanged: 
   </>;
 }
 
-const SCOPE = 'ZohoMail.messages.CREATE,ZohoMail.messages.READ,ZohoMail.accounts.READ';
+const SCOPE = 'ZohoMail.messages.READ,ZohoMail.accounts.READ';
 
 function ConnectZoho({ onDone, onError }: { onDone: (t: string) => Promise<void>; onError: (t: string) => void }) {
   const [f, setF] = useState({ client_id: '', client_secret: '', code: '', from: '', dc: 'in' });
@@ -93,13 +89,13 @@ function ConnectZoho({ onDone, onError }: { onDone: (t: string) => Promise<void>
       return onError((body as { error?: string } | null)?.error ?? 'Could not connect to Zoho. Generate a new code and try again.');
     }
     setF({ client_id: '', client_secret: '', code: '', from: '', dc: f.dc });
-    await onDone(`Zoho Mail connected (${(data as { from?: string } | null)?.from ?? f.from}). The inbox is checked within 15 minutes; then press Start sending.`);
+    await onDone(`Zoho Mail connected (${(data as { from?: string } | null)?.from ?? f.from}) for reply tracking. The inbox is checked within 15 minutes.`);
   }
   return <View style={{ gap: 8 }}>
     <Text style={styles.title}>Connect Zoho Mail</Text>
     <Text style={styles.muted}>1. Open api-console.zoho.in → Self Client. Copy the Client ID and Client Secret.{'\n'}2. Generate Code → Scope:</Text>
     <Text selectable style={styles.code}>{SCOPE}</Text>
-    <Text style={styles.muted}>Time: 10 minutes, Description: KaamSetu mail worker → Create → copy the code.{'\n'}3. Paste everything below and press Connect within 10 minutes.</Text>
+    <Text style={styles.muted}>Time: 10 minutes, Description: KaamSetu reply tracking → Create → copy the code.{'\n'}3. Paste everything below and press Connect within 10 minutes.</Text>
     <Row><Field label="Client ID" value={f.client_id} onChangeText={(client_id) => setF({ ...f, client_id })} autoCapitalize="none" autoCorrect={false} />
       <Field label="Client Secret" value={f.client_secret} onChangeText={(client_secret) => setF({ ...f, client_secret })} autoCapitalize="none" autoCorrect={false} secureTextEntry /></Row>
     <Row><Field label="Code (from Generate Code)" value={f.code} onChangeText={(code) => setF({ ...f, code })} autoCapitalize="none" autoCorrect={false} secureTextEntry />
