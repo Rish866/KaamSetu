@@ -168,3 +168,66 @@ test('Listings: the admin prepares a permission email, the employer confirms thr
                                where li.email = $1 order by li.updated_at desc limit 1`, [leadEmail])).rows[0];
   expect(job).toEqual({ status: 'published', pub: true });
 });
+
+// The employer's real path: the public page and listing-confirm Edge Function, then the normal sign-up with the
+// emailed confirmation link (Mailpit), then permission verification and ownership on the employer home.
+test('a new employer confirms through the link, verifies that exact email by signing up, and accepts company ownership', async ({ browser }) => {
+  const admin = (await db.query('select id from public.profiles where email = $1', [env.adminEmail])).rows[0].id;
+  const asAdmin = async (fn: string, p: unknown) => {
+    const c = await db.connect();
+    try {
+      await c.query('begin'); await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [admin]);
+      const r = await c.query(`select public.${fn}($1::jsonb) r`, [JSON.stringify(p)]); await c.query('commit'); return r.rows[0].r;
+    } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+  };
+  const ownerCo = `QA Owner Co ${run}`;
+  const contact = `hiring-${run}@${env.qaDomain}`;
+  const workEmail = qaEmail('owner');
+  const today = (await db.query('select private.ops_today()::text d')).rows[0].d;
+  const fillBy = (await db.query('select (private.ops_today() + 25)::text d')).rows[0].d;
+  await asAdmin('ops_action', { action: 'lead', email: contact, company: ownerCo, role: 'Store Associate', location: 'Thane', source: 'https://owner-co.example/careers', observed: today });
+  const link = await asAdmin('ops_listing_action', { action: 'link', email: contact,
+    proposal: { company: ownerCo, title: 'Store Associate', city: 'Thane', salary_min: 15000, salary_max: 19000, salary_period: 'monthly', shift: 'Day shift, 10:00 to 19:00' } });
+  const token = new URL(link.url).searchParams.get('t');
+
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`${env.base}/confirm-listing?t=${token}`);
+  await expect(page.getByRole('textbox', { name: 'Job title', exact: true })).toHaveValue('Store Associate', { timeout: 30_000 });
+  await page.getByRole('textbox', { name: 'Registered business name', exact: true }).fill(`${ownerCo} Private Limited`);
+  await page.getByRole('textbox', { name: 'Hire by (YYYY-MM-DD)', exact: true }).fill(fillBy);
+  await page.getByRole('textbox', { name: 'Job description', exact: true }).fill('Help customers, manage billing and keep the store stocked at our Thane outlet; retail experience preferred.');
+  await page.getByRole('textbox', { name: 'Your name', exact: true }).fill('QA Owner');
+  await page.getByRole('textbox', { name: 'Your designation', exact: true }).fill('Store Manager');
+  await page.getByRole('textbox', { name: 'Your work email', exact: true }).fill(workEmail);
+  await page.getByRole('button', { name: /I am authorised to hire/ }).click();
+  await btn(page, 'Confirm and give permission').click();
+  await expect(page.getByText('Next: verify your work email')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(new RegExp(workEmail.replace(/[.+]/g, '\\$&')))).toBeVisible();
+  const pending = (await db.query('select status, permission from private.ops_listings where id = $1', [link.id])).rows[0];
+  expect([pending.status, pending.permission.work_email, 'email_verified_at' in pending.permission]).toEqual(['confirmed', workEmail, false]);
+
+  // Normal sign-up: GoTrue sends the confirmation email, the link from Mailpit confirms it, then the employer signs in.
+  await btn(page, 'Sign in or create an employer account').click();
+  await expect(page).toHaveURL(/\/login\?role=employer/);
+  await register(page, 'employer', { name: 'QA Owner', email: workEmail }, password);
+  await expectPortal(page, 'employer');
+  const profile = (await db.query('select id, email_verified_at from public.profiles where email = $1', [workEmail])).rows[0];
+  expect(profile.email_verified_at).not.toBeNull();
+  await expect(page.getByText(`Did you give KaamSetu permission to publish Store Associate in Thane for ${ownerCo}?`)).toBeVisible({ timeout: 20_000 });
+  await btn(page, 'Yes, I gave this permission').click();
+  await expect(page.getByText('Thank you. Your permission is verified.')).toBeVisible();
+  const verified = (await db.query('select permission from private.ops_listings where id = $1', [link.id])).rows[0].permission;
+  expect([Boolean(verified.email_verified_at), verified.verified_user_id]).toEqual([true, profile.id]);
+
+  // The founder checks authority and publishes (the Admin button is covered by the Listings spec above).
+  await asAdmin('ops_listing_action', { action: 'publish', id: link.id, authority: true, authority_note: 'QA: called the store landline listed on the company website.' });
+  await page.reload();
+  await expect(page.getByText(`Manage ${ownerCo} on KaamSetu`)).toBeVisible({ timeout: 20_000 });
+  await btn(page, 'Accept company ownership').click();
+  await expect(page.getByText(`You are now the owner of ${ownerCo}.`)).toBeVisible();
+  const m = (await db.query(`select cm.role::text, c.verification_status::text, private.job_is_public(li.job_id) pub from private.ops_listings li
+      join public.company_members cm on cm.company_id = li.company_id join public.companies c on c.id = li.company_id
+      where li.id = $1 and cm.user_id = $2`, [link.id, profile.id])).rows[0];
+  expect(m).toEqual({ role: 'owner', verification_status: 'approved', pub: true });
+  await expect(page.getByText(`${ownerCo} hiring desk`)).toBeVisible({ timeout: 20_000 });
+});

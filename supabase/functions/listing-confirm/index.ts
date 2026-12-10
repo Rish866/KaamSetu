@@ -4,7 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { handleListing } from '../_shared/listing-confirm-core.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-const allowed = new Set(['https://www.getkaamsetu.in', 'https://getkaamsetu.in', 'http://localhost:8081', 'http://127.0.0.1:8081']);
+const allowed = new Set(['https://www.getkaamsetu.in', 'https://getkaamsetu.in', 'http://localhost:8081', 'http://127.0.0.1:8081', 'http://localhost:4173']);
 
 Deno.serve(async (req) => {
   const origin = req.headers.get('Origin');
