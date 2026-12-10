@@ -1,5 +1,6 @@
 // Admin → Business Operations through the real UI on a LOCAL Supabase stack (needs LIVE_DB_URL; never production).
 import { expect, test } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
 import pg from 'pg';
 import { btn, card, configured, env, expectPortal, password, qaEmail, register, run, signIn } from './helpers';
 
@@ -230,4 +231,86 @@ test('a new employer confirms through the link, verifies that exact email by sig
       where li.id = $1 and cm.user_id = $2`, [link.id, profile.id])).rows[0];
   expect(m).toEqual({ role: 'owner', verification_status: 'approved', pub: true });
   await expect(page.getByText(`${ownerCo} hiring desk`)).toBeVisible({ timeout: 20_000 });
+});
+
+// Phase C: approved, published job → the REAL video worker renders the Reel → batch approval and post receipt in
+// Admin → signed-out visitor opens the tracked link → signs up → returns to that job → applies → counted once for that post.
+test('content: render with the real worker, approve, record the post, then a tracked link leads to one counted application', async ({ browser }) => {
+  test.setTimeout(420_000);
+  const admin = (await db.query('select id from public.profiles where email = $1', [env.adminEmail])).rows[0].id;
+  const asUser = async (uid: string, sql: string, params: unknown[]) => {
+    const c = await db.connect();
+    try {
+      await c.query('begin'); await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]);
+      const r = await c.query(sql, params); await c.query('commit'); return r.rows[0]?.r;
+    } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+  };
+  const content = (p: unknown) => asUser(admin, 'select public.ops_content_action($1::jsonb) r', [JSON.stringify(p)]);
+  const listing = (await db.query(`select id, job_id from private.ops_listings where status = 'published' and email = $1`, [`hiring-${run}@${env.qaDomain}`])).rows[0];
+  expect(listing, 'approved, published listing from the previous test').toBeTruthy();
+  expect((await db.query('select private.job_is_public($1) p', [listing.job_id])).rows[0].p).toBe(true);
+  expect(await content({ action: 'prepare', listing_id: listing.id, languages: ['en'], channel: 'instagram' })).toEqual({ prepared: 1, skipped: 0 });
+  expect(await content({ action: 'prepare', listing_id: listing.id, languages: ['en'], channel: 'instagram' })).toEqual({ prepared: 0, skipped: 1 });
+  const camp = (await db.query(`select id, code, video_task_id from private.ops_campaigns where listing_id = $1 and language = 'en'`, [listing.id])).rows[0];
+
+  // The existing cloud video worker, unchanged (FFmpeg + eSpeak NG), against this local stack.
+  const key = process.env.SECRET_KEY || process.env.SERVICE_ROLE_KEY || '';
+  expect(key, 'local service key from supabase status').not.toBe('');
+  const w = spawnSync('node', ['--experimental-strip-types', 'scripts/workers/run.mjs', '--task', 'ops'], { cwd: process.cwd().replace(/\/e2e\/live$/, ''),
+    env: { ...process.env, SUPABASE_URL: env.supabaseUrl, SUPABASE_SERVICE_ROLE_KEY: key }, encoding: 'utf8', timeout: 300_000 });
+  const summary = JSON.parse((w.stdout.trim().split('\n').filter((l) => l.startsWith('{"task"')).pop() ?? '{}')).summary ?? {};
+  expect(w.status, w.stderr.slice(-500)).toBe(0);
+  expect(summary.ops_videos_rendered).toBeGreaterThanOrEqual(1);
+  const task = (await db.query('select state, result from private.ops_tasks where id = $1', [camp.video_task_id])).rows[0];
+  expect([task.state, task.result.resolution]).toEqual(['review', '1080 × 1920']);
+  const stored = (await db.query(`select name, (metadata->>'size')::int size from storage.objects where bucket_id = 'ops-media' and name like $1 order by name`, [`${camp.video_task_id}/%`])).rows;
+  expect(stored.map((o: { name: string }) => o.name.split('/')[1])).toEqual(['caption.txt', 'subtitles.srt', 'thumbnail.jpg', 'video.mp4']);
+  expect(stored.every((o: { size: number }) => o.size > 0)).toBe(true);
+  expect((await db.query('select status from private.ops_campaigns where id = $1', [camp.id])).rows[0].status).toBe('review');
+
+  // Admin: batch approval and the manual post receipt.
+  const page = await (await browser.newContext()).newPage();
+  await signIn(page, 'admin', { email: env.adminEmail }, env.adminPassword); await expectPortal(page, 'admin');
+  await page.getByRole('link', { name: /Business Operations/ }).first().click();
+  await btn(page, 'Content').click();
+  await btn(page, 'Select all ready').click();
+  await btn(page, 'Approve selected').click();
+  await expect(page.getByText(/^1 approved/)).toBeVisible({ timeout: 20_000 });
+  const receipt = card(page, `code ${camp.code}`, 'Save post link');
+  await receipt.getByRole('textbox', { name: 'Post link after you publish', exact: true }).fill(`https://www.instagram.com/reel/qa${run}/`);
+  await receipt.getByRole('button', { name: 'Save post link', exact: true }).click();
+  await expect(page.getByText('Post link saved.')).toBeVisible();
+  expect((await db.query('select status, receipt->>$2 url from private.ops_campaigns where id = $1', [camp.id, 'url'])).rows[0])
+    .toEqual({ status: 'published', url: `https://www.instagram.com/reel/qa${run}/` });
+
+  // Candidate: signed out → tracked link → sign-up → back to the same job → apply.
+  const cand = await (await browser.newContext()).newPage();
+  await cand.goto(`${env.base}/candidate/job?id=${listing.job_id}&ref=${camp.code}`);
+  await expect(cand).toHaveURL(/\/login/, { timeout: 20_000 });
+  const email = qaEmail('reel');
+  await register(cand, 'candidate', { name: `QA Reel Candidate ${run}`, email }, password);
+  await expectPortal(cand, 'candidate');
+  await btn(cand, 'Open job').click();
+  await expect(cand).toHaveURL(new RegExp(`/candidate/job\\?id=${listing.job_id}`));
+  await btn(cand, 'Apply with my profile').click();
+  await btn(cand, 'Send application').click();
+  await expect(cand.getByText('Application sent. Track it under Applications.')).toBeVisible({ timeout: 20_000 });
+  const count = async () => (await db.query('select count(*)::int n from private.ops_campaign_applications where campaign_id = $1', [camp.id])).rows[0].n;
+  expect(await count()).toBe(1);
+  expect(await cand.evaluate(() => window.localStorage.getItem('kaamsetu.ref'))).toBeNull();
+
+  // Duplicate callback, job mismatch, expired attribution: none adds a count.
+  const uid = (await db.query('select id from public.profiles where email = $1', [email])).rows[0].id;
+  const seen = new Date(Date.now() - 10 * 60_000).toISOString();
+  expect(await asUser(uid, 'select public.record_campaign_application($1, $2, $3) r', [camp.code, listing.job_id, seen])).toBe(false);
+  const other = (await db.query(`select id from public.jobs where status = 'published' and id <> $1 limit 1`, [listing.job_id])).rows[0];
+  if (other) expect(await asUser(uid, 'select public.record_campaign_application($1, $2, $3) r', [camp.code, other.id, seen])).toBe(false);
+  expect(await asUser(uid, 'select public.record_campaign_application($1, $2, $3) r', [camp.code, listing.job_id, new Date(Date.now() - 31 * 86400e3).toISOString()])).toBe(false);
+  expect(await count()).toBe(1);
+
+  // Closed job: no new content, and the Admin shows it.
+  await asUser(admin, `select public.admin_review_job($1, 'remove', 'QA: position filled') r`, [listing.job_id]);
+  await expect(content({ action: 'prepare', listing_id: listing.id, languages: ['hi'], channel: 'instagram' })).rejects.toThrow(/still open/);
+  await page.reload(); await btn(page, 'Content').click();
+  await expect(card(page, `code ${camp.code}`, 'Caption and tracked link').getByText('Job closed', { exact: true })).toBeVisible();
 });

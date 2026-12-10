@@ -1149,6 +1149,10 @@ export type Database = {
       my_profile_completion: { Args: Record<string, unknown>; Returns: unknown };
       /** (p jsonb) => jsonb */
       ops_action: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p jsonb) => jsonb */
+      ops_content_action: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
+      ops_content_state: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_email text) => jsonb */
       ops_lead_history: { Args: Record<string, unknown>; Returns: unknown };
       /** (p jsonb) => jsonb */
@@ -1177,6 +1181,8 @@ export type Database = {
       platform_flags: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_application uuid, p_at timestamp with time zone, p_mode text, p_details text DEFAULT NULL::text) => uuid */
       propose_interview: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_code text, p_job uuid, p_seen_at timestamp with time zone) => boolean */
+      record_campaign_application: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_path text, p_name text, p_mime text, p_size integer, p_sha256 text) => uuid */
       register_resume: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_resume uuid) => void */

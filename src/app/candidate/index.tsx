@@ -1,3 +1,4 @@
+import { pendingRef } from '../../lib/attribution';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -40,8 +41,10 @@ export default function CandidateJobs() {
   }
   const pct = completion.data?.percent ?? null;
 
+  const [opened] = useState(() => pendingRef());
   return <AppShell role="Candidate" title="Find your next job" subtitle="Every job shows its salary. Scores explain themselves.">
     {pct !== null && pct < 100 && <Card style={styles.nudge}><View style={{ flex: 1 }}><Text style={styles.nudgeTitle}>Your profile is {pct}% complete</Text><Text style={styles.muted}>Add {completion.data?.missing.slice(0, 3).join(', ')} to improve your match scores.</Text></View><PrimaryButton label="Complete profile" icon="arrow-forward" onPress={() => router.push('/candidate/profile')} /></Card>}
+    {opened && <Card style={styles.nudge}><View style={{ flex: 1 }}><Text style={styles.nudgeTitle}>Continue to the job you opened</Text><Text style={styles.muted}>You followed a KaamSetu job link before signing in.</Text></View><PrimaryButton label="Open job" icon="arrow-forward" onPress={() => router.push({ pathname: '/candidate/job', params: { id: opened.job } })} /></Card>}
     {(invites.data ?? 0) > 0 && <Card style={styles.nudge}><View style={{ flex: 1 }}><Text style={styles.nudgeTitle}>{invites.data} employer invitation{invites.data === 1 ? '' : 's'} waiting</Text><Text style={styles.muted}>Review each role before deciding.</Text></View><PrimaryButton label="Review" variant="secondary" onPress={() => router.push('/candidate/applications')} /></Card>}
     <Card style={{ gap: 14 }}>
       <Row><Field label="Search title, skill or company" value={draft.q} onChangeText={(q) => setDraft({ ...draft, q })} returnKeyType="search" onSubmitEditing={() => setApplied(draft)} placeholder="e.g. customer support, SQL, KaamSetu" /><Field label="Minimum yearly salary (₹)" value={draft.minSalary} onChangeText={(minSalary) => setDraft({ ...draft, minSalary: minSalary.replace(/\D/g, '') })} keyboardType="number-pad" /></Row>

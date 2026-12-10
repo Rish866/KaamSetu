@@ -1,3 +1,4 @@
+import { reportApplication } from '../../lib/attribution';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -36,6 +37,7 @@ export default function JobDetail() {
     const { error: e } = await supabase.rpc('apply_with_answers', { p_job: id, p_note: note.trim() || null, p_answers: payload });
     setBusy(false);
     if (e) return setMsg({ tone: 'error', text: friendlyError(e) });
+    await reportApplication(id).catch(() => undefined);
     setMsg({ tone: 'success', text: 'Application sent. Track it under Applications.' }); await reload();
   }
   async function toggleSave() { const { error: e } = await supabase.rpc('toggle_saved_job', { p_job: id }); if (e) setMsg({ tone: 'error', text: friendlyError(e) }); else await reload(); }

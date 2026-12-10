@@ -92,6 +92,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Pull ClamAV image (signature database included)
         run: docker pull clamav/clamav:stable && docker run --rm --entrypoint clamscan clamav/clamav:stable --version
+      - name: Video tools for the content spec (same packages as the scheduled workers)
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg espeak-ng fonts-dejavu-core fonts-noto-core >/dev/null
       - name: Local stack + local production build + live specs + workers
         env:
           CLAMSCAN_CMD: bash scripts/workers/clamscan-docker.sh
