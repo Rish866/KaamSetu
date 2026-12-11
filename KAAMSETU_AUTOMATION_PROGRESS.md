@@ -52,6 +52,15 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
   - New regressions (8 tests in `tests/db/closing.test.mjs`): legacy-path early invoicing; the same hire across both paths in both orders; a second application of an invoiced candidate at the same company; auto-confirmed joining and day 30 blocked until decided; one company with two contacts on 8.33% and 7% terms, with the 7% draft (₹29,400) unchanged after later edits. `tests/db/placements.test.mjs` now asserts the legacy path refuses.
   - Local: lint (0 problems), typecheck, unit 41, workers 10, db 196, web build, browser 66.
   - PR #58's Phase C production handoff is merged into this branch and preserved.
+- **Second billing review, 11 Dec 2026:**
+  - The candidate-and-company unique index from the first fix would have blocked a legitimate rehire. It is replaced by a rule in `invoice_blockers`, which runs under a company lock. The same candidate at the same company with joining within 30 days of the earlier invoiced joining is the **same hire** (no second draft). Later, it is a **rehire**, billed only when the vacancy's written terms set `rehire_fee` and its own milestones are verified.
+  - Legacy placements now link to an exact application (`ops_placements.application_id`). With one possible application it is linked automatically; with several, the founder must choose (`link-application`, `ops_placement_link_options`, "Which application?" in the UI). A link to another candidate's application, or a relink after an invoice, is refused.
+  - **Mark sent** re-runs the eligibility check, and a new blocker refuses invoicing when the company is not active.
+  - New regressions (12 in `tests/db/closing.test.mjs`):
+    - One hire reached through both screens: 4 retries, run in parallel on real Postgres, give one number, linked to the exact application.
+    - Two vacancies at one company: an explicit choice is required, the ambiguity creates nothing, and the other vacancy is refused as the same hire.
+    - A rehire is refused under terms without a rehire fee and allowed with one (two drafts, `rehire_fee` saved on the draft); a rehire not yet joined stays blocked.
+    - Sending is refused after the written-terms note is cleared and after the company is suspended, allowed after restore, and void is always possible.
 - Not done: production dry-run and apply (owner approvals), CA-approved invoice format, real invoicing (on hold).
 
 ## Phase C — content and candidate acquisition (Kiro, started 10 Dec 2026 IST; staging only)

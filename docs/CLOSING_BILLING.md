@@ -28,14 +28,17 @@ for that employer from their written agreement; the CA-approved invoice format (
 [FILL IN]. Drafts are never sent automatically, and the employer sees an invoice only after the founder marks it sent.
 Live invoicing is on hold.
 
-## One rule set, one draft
-- Closing & billing and the older Candidates & closing → Placements view use the same invoice routine. A placement
-  can be invoiced only through the candidate's KaamSetu application at an employer onboarded through Listings, so
-  founder-entered "joined" or "retained" stages alone never produce an invoice.
-- One draft per hire: unique per application and per candidate and company (non-void). A retry from either path
-  returns the existing draft; the Placements path links its placement to it.
-- Joining and day 30 qualify only when the other side confirmed them or KaamSetu recorded a decision with a reason
-  (**Record KaamSetu decision** on the card). A record confirmed only because nobody replied within 7 days does not.
-- Terms come from the contact who listed that vacancy, so one company with two contacts on different terms is billed
-  correctly per vacancy. The terms used (contact, %, payment and replacement days, agreed date, written note, job) are
-  stored on the draft; later changes to the saved terms do not alter it.
+## One rule set, one draft per actual hire
+- Closing & billing and Candidates & closing → Placements use the same invoice routine under a company lock, so
+  retries on either screen, even at the same time, return one draft.
+- A placement is billed only through the exact KaamSetu application it is linked to. With one possible application it
+  is linked automatically; with several (for example two vacancies at the same company) the founder chooses with
+  **Which application? → This one**. Founder-entered stages alone never produce an invoice.
+- The same person at the same company again is the **same hire** when the joining dates fall within 30 days of the
+  earlier invoiced joining (no second draft). Later, it is a **rehire**: billed only when that vacancy's written terms
+  say a fee is charged again ("rehire fee" in the terms form), and only after its own joining and day 30 are verified.
+- Joining and day 30 qualify only when the other side confirmed them or KaamSetu recorded a decision with a reason.
+  Confirmation by 7 days of silence does not count.
+- Terms come from the contact who listed that vacancy; the terms used are saved on the draft.
+- **Mark sent** re-checks eligibility. If anything changed after the draft (terms no longer recorded in writing, the
+  company suspended, a milestone no longer confirmed), the draft cannot be sent until the record is fixed, or it is voided.
