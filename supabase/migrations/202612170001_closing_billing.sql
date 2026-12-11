@@ -14,7 +14,11 @@
 -- * The employer records the offered annual CTC with the offer (set_offer_ctc). It locks once joining is recorded.
 -- * Terms are the ones the founder saved for that employer contact, with where they were agreed in writing. The
 --   proposed 8.33% of annual CTC is only a suggestion in Admin; the saved, written terms decide.
--- * One invoice per application (unique) and per candidate and company across paths. A retry returns the same draft.
+-- * One draft per actual hire (one per application; both screens use one routine under a company lock). A retry
+--   returns the same draft. A placement is billed only through the exact application it is linked to; if more than one
+--   application could match, the founder chooses. The same candidate at the same company again is billed only as a
+--   rehire after the first 30-day window and only if that vacancy's written terms allow a rehire fee.
+-- * Marking a draft sent re-checks eligibility; a draft whose hire is no longer eligible cannot be sent.
 -- * Every milestone for an onboarded employer is mirrored into the CRM history; Admin sees one timeline per hire.
 
 create table private.offer_terms (
@@ -31,8 +35,11 @@ alter table private.ops_invoices add column if not exists application_id uuid un
   add column if not exists company_id uuid references public.companies(id) on delete set null,
   add column if not exists terms jsonb,
   add column if not exists source text check (source in ('closing', 'placements'));
-create unique index if not exists ops_invoices_one_per_hire on private.ops_invoices (candidate_id, company_id)
-  where candidate_id is not null and company_id is not null and status <> 'void';
+-- One draft per actual hire: unique per application, and a second application of the same candidate at the same company
+-- is billed only as a separately verified rehire that the written terms allow (see invoice_blockers).
+alter table private.ops_employer_terms add column if not exists rehire_fee boolean not null default false;
+-- Legacy placements are linked to the exact KaamSetu application they correspond to.
+alter table private.ops_placements add column if not exists application_id uuid references public.applications(id) on delete set null;
 
 alter table private.ops_lead_events drop constraint if exists ops_lead_events_kind_check;
 alter table private.ops_lead_events add constraint ops_lead_events_kind_check check (kind in ('created', 'status', 'drafted', 'approved',
@@ -43,14 +50,27 @@ create or replace function private.ops_job_contact(p_job uuid) returns text lang
   select email from private.ops_listings where job_id = p_job and status = 'published' order by updated_at desc limit 1;
 $$;
 
--- A legacy placement maps to the candidate's application at a company onboarded by that contact (or its business domain).
-create or replace function private.ops_placement_application(p_candidate uuid, p_email text) returns uuid language sql stable security definer set search_path = '' as $$
-  select a.id from public.applications a join public.jobs j on j.id = a.job_id
-  where a.candidate_id = p_candidate and j.company_id in (
-    select li.company_id from private.ops_listings li where li.company_id is not null and (li.email = lower(p_email)
-      or (not private.ops_personal_domain(split_part(p_email, '@', 2)) and split_part(li.email, '@', 2) = split_part(lower(p_email), '@', 2))))
-  order by (a.stage = 'hired') desc, a.updated_at desc limit 1;
+-- Applications a legacy placement could correspond to: the same candidate at a company onboarded by the placement's
+-- contact (or the same business domain). Exactly one → linked automatically; more → the founder chooses.
+create or replace function private.ops_placement_choices(p_placement uuid) returns uuid[] language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(a.id order by a.applied_at), '{}') from private.ops_placements pl
+  join private.ops_requirements r on r.id = pl.requirement_id
+  join public.applications a on a.candidate_id = pl.candidate_id
+  join public.jobs j on j.id = a.job_id
+  where pl.id = p_placement and a.stage not in ('withdrawn', 'rejected') and j.company_id in (
+    select li.company_id from private.ops_listings li where li.company_id is not null and (li.email = r.email
+      or (not private.ops_personal_domain(split_part(r.email, '@', 2)) and split_part(li.email, '@', 2) = split_part(r.email, '@', 2))));
 $$;
+
+create or replace function public.ops_placement_link_options(p_placement uuid) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.require_admin(array['admin']);
+  return jsonb_build_object('linked', (select application_id from private.ops_placements where id = p_placement),
+    'choices', coalesce((select jsonb_agg(jsonb_build_object('application_id', a.id, 'job', j.title, 'company', c.display_name, 'stage', a.stage,
+        'applied_at', a.applied_at, 'joined_on', (private.active_milestone(a.id, 'joined_day_1')).occurred_on) order by a.applied_at)
+      from unnest(private.ops_placement_choices(p_placement)) x(id) join public.applications a on a.id = x.id
+      join public.jobs j on j.id = a.job_id join public.companies c on c.id = j.company_id), '[]'));
+end $$;
 
 -- Employer: offered annual CTC, recorded with the offer.
 create or replace function public.set_offer_ctc(p_application uuid, p_ctc_annual integer) returns void language plpgsql security definer set search_path = '' as $$
@@ -71,16 +91,14 @@ end $$;
 -- Why an application cannot be invoiced yet (empty array = ready). Order is the journey order. Used by both paths.
 create or replace function private.invoice_blockers(p_application uuid) returns text[] language plpgsql stable security definer set search_path = '' as $$
 declare a public.applications%rowtype; comp uuid; v_email text; t private.ops_employer_terms; joined public.hiring_milestones;
-  d30 public.hiring_milestones; b text[] := '{}'; other text;
+  d30 public.hiring_milestones; b text[] := '{}'; prior private.ops_invoices;
 begin
   select * into a from public.applications where id = p_application;
   if a.id is null then return array['Application not found']; end if;
   select company_id into comp from public.jobs where id = a.job_id;
   v_email := private.ops_job_contact(a.job_id);
   if v_email is null then b := array_append(b, 'This vacancy was not listed through Business Operations'::text); end if;
-  select number into other from private.ops_invoices where candidate_id = a.candidate_id and company_id = comp and status <> 'void'
-    and application_id is distinct from a.id limit 1;
-  if other is not null then b := array_append(b, ('This hire already has invoice draft ' || other)::text); end if;
+  if not private.company_is_approved(comp) then b := array_append(b, 'The company is not active on KaamSetu'::text); end if;
   if a.stage = 'withdrawn' then b := array_append(b, 'The candidate withdrew'::text);
   elsif a.stage = 'rejected' then b := array_append(b, 'The application was closed or the offer withdrawn'::text);
   elsif a.stage <> 'hired' then b := array_append(b, 'The candidate has not accepted an offer'::text);
@@ -108,6 +126,17 @@ begin
     elsif nullif(btrim(coalesce(t.note, '')), '') is null then b := array_append(b, 'Record where the employer agreed the terms in writing'::text);
     end if;
   end if;
+  -- The same person at the same company again: the same hire if the 30-day windows overlap; otherwise a rehire, billable
+  -- only if this vacancy's written terms allow a rehire fee. Its own joining and day 30 are checked above.
+  select * into prior from private.ops_invoices where candidate_id = a.candidate_id and company_id = comp and status <> 'void'
+    and application_id is distinct from a.id order by joining_date desc limit 1;
+  if prior.id is not null then
+    if joined.id is null or joined.occurred_on < prior.joining_date + 30 then
+      b := array_append(b, ('Same hire as invoice ' || prior.number || ' (joined ' || to_char(prior.joining_date, 'DD Mon YYYY') || '): one draft per hire')::text);
+    elsif t.email is not null and not t.rehire_fee then
+      b := array_append(b, ('This is a rehire after invoice ' || prior.number || ', and the written terms for ' || v_email || ' do not allow a rehire fee')::text);
+    end if;
+  end if;
   return b;
 end $$;
 
@@ -123,7 +152,9 @@ begin
   perform 1 from public.companies where id = j.company_id for update;   -- one hire per company at a time, across paths
   select * into inv from private.ops_invoices where application_id = a.id;
   if inv.id is not null then
-    if p_placement is not null and inv.placement_id is null then update private.ops_invoices set placement_id = p_placement where id = inv.id; end if;
+    if p_placement is not null and inv.placement_id is null and not exists (select 1 from private.ops_invoices where placement_id = p_placement) then
+      update private.ops_invoices set placement_id = p_placement where id = inv.id;
+    end if;
     return jsonb_build_object('number', inv.number, 'created', false);
   end if;
   b := private.invoice_blockers(a.id);
@@ -140,7 +171,7 @@ begin
     coalesce((select display_name from public.profiles where id = a.candidate_id), 'Candidate'), (private.active_milestone(a.id, 'joined_day_1')).occurred_on,
     ot.ctc_annual, t.fee_percent, v_amount, private.ops_today() + t.payment_days,
     jsonb_build_object('contact', t.email, 'fee_percent', t.fee_percent, 'payment_days', t.payment_days, 'replacement_days', t.replacement_days,
-      'agreed_on', t.agreed_on, 'written', t.note, 'saved_at', t.updated_at, 'job_id', j.id),
+      'agreed_on', t.agreed_on, 'written', t.note, 'rehire_fee', t.rehire_fee, 'saved_at', t.updated_at, 'job_id', j.id),
     left('Terms agreed ' || t.agreed_on || ': ' || t.note, 500), p_uid);
   insert into private.ops_lead_events (email, kind, detail, actor) values (v_email, 'invoice',
     left('Invoice draft ' || v_number || ' for ' || j.title || ': ₹' || v_amount || ' (' || t.fee_percent || '% of ₹' || ot.ctc_annual || ')', 500), p_uid);
@@ -236,7 +267,8 @@ end $$;
 create or replace function public.ops_placement_action(p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid; req private.ops_requirements; pl private.ops_placements; lead private.ops_leads; terms private.ops_employer_terms;
-  v_id uuid; v_to text; v_skills text[]; added integer := 0; card jsonb; v_number text; v_amount integer; v_app uuid;
+  v_id uuid; v_to text; v_skills text[]; added integer := 0; card jsonb; v_number text; v_amount integer;
+  v_app uuid; v_choices uuid[]; v_blockers text[]; v_inv private.ops_invoices;
 begin
   uid := private.require_admin(array['admin']);
   if jsonb_typeof(p) is distinct from 'object' or pg_column_size(p) > 6000 then raise exception 'Input is too large.' using errcode = '22023'; end if;
@@ -329,28 +361,57 @@ begin
     when 'terms' then
       select * into lead from private.ops_leads where email = lower(private.ops_text(p->'email', 200));
       if not found then raise exception 'Choose an employer contact from Leads first.' using errcode = '22023'; end if;
-      insert into private.ops_employer_terms (email, fee_percent, replacement_days, payment_days, agreed_on, note, updated_by)
+      insert into private.ops_employer_terms (email, fee_percent, replacement_days, payment_days, agreed_on, note, rehire_fee, updated_by)
       values (lead.email, (p->>'fee_percent')::numeric, coalesce(nullif(p->>'replacement_days', '')::smallint, 0),
-        coalesce(nullif(p->>'payment_days', '')::smallint, 15), private.ops_date(p->'agreed_on'), nullif(private.ops_text(p->'note', 500, true), ''), uid)
+        coalesce(nullif(p->>'payment_days', '')::smallint, 15), private.ops_date(p->'agreed_on'), nullif(private.ops_text(p->'note', 500, true), ''),
+        coalesce(p->>'rehire_fee', 'false') = 'true', uid)
       on conflict (email) do update set fee_percent = excluded.fee_percent, replacement_days = excluded.replacement_days,
-        payment_days = excluded.payment_days, agreed_on = excluded.agreed_on, note = excluded.note, updated_by = uid, updated_at = now();
+        payment_days = excluded.payment_days, agreed_on = excluded.agreed_on, note = excluded.note, rehire_fee = excluded.rehire_fee, updated_by = uid, updated_at = now();
       perform private.audit('ops.terms', 'ops_lead', null, null, jsonb_build_object('company', lead.company, 'fee_percent', p->>'fee_percent'));
       perform private.ops_event('fee terms saved', lead.company);
-    when 'invoice' then
-      -- Same rules and the same draft as Closing & billing: the placement must be the candidate's KaamSetu application at
-      -- an employer onboarded through Listings, with joining and day 30 confirmed there (202612170001).
+    when 'link-application' then
+      -- Link a legacy placement to the exact KaamSetu application it corresponds to (202612170001).
       select x.* into pl from private.ops_placements x where x.id = (p->>'id')::uuid for update;
       if not found then raise exception 'Candidate is unavailable.' using errcode = '22023'; end if;
-      select * into req from private.ops_requirements where id = pl.requirement_id;
-      v_app := private.ops_placement_application(pl.candidate_id, req.email);
+      v_app := nullif(p->>'application_id', '')::uuid;
+      if v_app is null or not (v_app = any(private.ops_placement_choices(pl.id))) then
+        raise exception 'Choose one of this candidate''s applications at the employer onboarded by this contact.' using errcode = '22023';
+      end if;
+      if exists (select 1 from private.ops_invoices where placement_id = pl.id and application_id is distinct from v_app and status <> 'void') then
+        raise exception 'This placement already has an invoice for another application.' using errcode = '55000';
+      end if;
+      update private.ops_placements set application_id = v_app, updated_at = now() where id = pl.id;
+      insert into private.ops_placement_events (placement_id, stage, detail, actor) values (pl.id, 'note', 'Linked to KaamSetu application ' || v_app, uid);
+    when 'invoice' then
+      -- Same rules and the same draft as Closing & billing, through the exact application this placement is linked to.
+      select x.* into pl from private.ops_placements x where x.id = (p->>'id')::uuid for update;
+      if not found then raise exception 'Candidate is unavailable.' using errcode = '22023'; end if;
+      v_app := pl.application_id;
       if v_app is null then
-        raise exception 'Not ready to invoice: joining and day 30 must be recorded and confirmed in KaamSetu by the employer and the candidate (or decided by KaamSetu). This placement has no KaamSetu application at an onboarded employer.'
-          using errcode = '55000';
+        v_choices := private.ops_placement_choices(pl.id);
+        if cardinality(v_choices) = 0 then
+          raise exception 'Not ready to invoice: joining and day 30 must be recorded and confirmed in KaamSetu by the employer and the candidate (or decided by KaamSetu). This placement has no KaamSetu application at an onboarded employer.'
+            using errcode = '55000';
+        elsif cardinality(v_choices) > 1 then
+          raise exception 'Choose which KaamSetu application this placement is (the candidate has % at this employer).', cardinality(v_choices) using errcode = '55000';
+        end if;
+        v_app := v_choices[1];
+        update private.ops_placements set application_id = v_app, updated_at = now() where id = pl.id;
       end if;
       return private.ops_invoice_application(v_app, uid, pl.id)->'number';
     when 'invoice-status' then
       v_to := p->>'status';
       if v_to not in ('sent', 'paid', 'void') then raise exception 'Invalid invoice status.' using errcode = '22023'; end if;
+      if v_to = 'sent' then
+        -- Eligibility is checked again before a draft goes out (202612170001).
+        select * into v_inv from private.ops_invoices where id = (p->>'id')::uuid;
+        if v_inv.application_id is not null then
+          v_blockers := private.invoice_blockers(v_inv.application_id);
+          if cardinality(v_blockers) > 0 then
+            raise exception 'Billing eligibility changed after this draft was made: %. Fix the record or void the draft.', array_to_string(v_blockers, '; ') using errcode = '55000';
+          end if;
+        end if;
+      end if;
       update private.ops_invoices set status = v_to, updated_at = now(), note = coalesce(nullif(private.ops_text(p->'note', 500, true), ''), note)
       where id = (p->>'id')::uuid and (status = 'draft' or (status = 'sent' and v_to in ('paid', 'void')));
       if not found then raise exception 'This invoice cannot move to %.', v_to using errcode = '22023'; end if;
@@ -389,15 +450,15 @@ begin
 end $$;
 create trigger hiring_milestones_crm after insert or update of status on public.hiring_milestones for each row execute function private.ops_milestone_crm();
 
-revoke all on function private.ops_job_contact(uuid), private.ops_placement_application(uuid, text), private.invoice_blockers(uuid),
+revoke all on function private.ops_job_contact(uuid), private.ops_placement_choices(uuid), private.invoice_blockers(uuid),
   private.ops_invoice_application(uuid, uuid, uuid), private.hire_timeline(uuid), private.ops_milestone_crm()
   from public, anon, authenticated, service_role;
 revoke all on function public.set_offer_ctc(uuid, integer), public.ops_closing_state(), public.ops_hire_timeline(uuid), public.ops_closing_action(jsonb),
   public.company_hires(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.set_offer_ctc(uuid, integer), public.ops_closing_state(), public.ops_hire_timeline(uuid), public.ops_closing_action(jsonb),
   public.company_hires(uuid) to authenticated;
-revoke all on function public.ops_placement_action(jsonb) from public, anon, authenticated, service_role;
-grant execute on function public.ops_placement_action(jsonb) to authenticated;
+revoke all on function public.ops_placement_action(jsonb), public.ops_placement_link_options(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.ops_placement_action(jsonb), public.ops_placement_link_options(uuid) to authenticated;
 
 create or replace function public.schema_version()
 returns text language sql immutable set search_path = '' as $$ select '202612170001'::text $$;

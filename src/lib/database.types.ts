@@ -1185,6 +1185,8 @@ export type Database = {
       ops_placement_action: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_id uuid) => jsonb */
       ops_placement_history: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_placement uuid) => jsonb */
+      ops_placement_link_options: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       ops_placement_state: { Args: Record<string, unknown>; Returns: unknown };
       /** (p jsonb) => jsonb */

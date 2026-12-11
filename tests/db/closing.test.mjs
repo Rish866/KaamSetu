@@ -269,8 +269,98 @@ test('one company, two contacts with different written terms: each hire uses the
   // The candidate already invoiced for the first vacancy is hired again for the second: still one draft per hire.
   const { app: again } = await hire('unused', { cand: mainCand, direct: true, job: job2 });
   const first = (await api.q('select number from private.ops_invoices where application_id = $1', [mainApp])).rows[0].number;
-  assert.match(await failure(closing({ action: 'invoice', application_id: again })) ?? '', new RegExp(`already has invoice draft ${first}`));
+  assert.match(await failure(closing({ action: 'invoice', application_id: again })) ?? '', new RegExp(`Same hire as invoice ${first}`));
   // Later changes to the terms do not change an existing draft.
   await placement({ action: 'terms', email: B, fee_percent: 9, payment_days: 30, agreed_on: await days(-1), note: 'Revised terms' });
   assert.equal(Number((await api.q('select terms from private.ops_invoices where number = $1', [r.number])).rows[0].terms.fee_percent), 7);
+});
+
+// ---- Second review of PR #59: exact links, one draft per actual hire, rehires, sending re-check -------------------
+const invoicesOf = async (cand) => (await api.q(`select number, application_id, placement_id, source, status from private.ops_invoices where candidate_id = $1 order by created_at`, [cand.id])).rows;
+const links = async (pl) => (await as1(admin, 'select public.ops_placement_link_options($1) r', [pl])).r;
+async function secondJob(title) {
+  const l = await listing({ action: 'link', email: CONTACT, proposal: { title, city: 'Navi Mumbai' } });
+  const fill = await days(60);
+  await api.asService((s) => s('select public.ops_listing_submit($1, $2::jsonb)', [new URL(l.url).searchParams.get('t'), JSON.stringify({ decision: 'confirm', permission: 'true',
+    name: 'Meera Rao', designation: 'HR Head', work_email: 'meera@harbour-foods.example',
+    details: { company: 'Harbour Foods', legal_name: 'Harbour Foods Private Limited', title, city: 'Navi Mumbai', salary_min: 20000, salary_max: 26000,
+      salary_period: 'monthly', shift: 'Day shift, 9:00 to 18:00', vacancies: 2, fill_by: fill, skills: ['CRM'], description: 'Support the warehouse team with stock checks, packing and daily dispatch reports at Taloja.' } })]));
+  await api.as(owner, (s) => s('select public.verify_listing_email($1)', [l.id]));
+  return listing({ action: 'publish', id: l.id, authority: true, authority_note: 'Same HR head, confirmed on the office line.' });
+}
+
+test('one hire reached through both screens: one draft, and the placement is linked to that exact application', async () => {
+  const c = await legacyCandidate();
+  const pl = await legacyPlacement(c);
+  const { app } = await hire('unused', { cand: c, direct: true });
+  assert.equal((await links(pl)).choices.length, 1);
+  const results = api.db.real
+    ? await Promise.all([placement({ action: 'invoice', id: pl }), closing({ action: 'invoice', application_id: app }), placement({ action: 'invoice', id: pl }), closing({ action: 'invoice', application_id: app })])
+    : [await placement({ action: 'invoice', id: pl }), await closing({ action: 'invoice', application_id: app }), await placement({ action: 'invoice', id: pl })];
+  const numbers = new Set(results.map((r) => (typeof r === 'string' ? r : r.number)));
+  assert.equal(numbers.size, 1, 'every retry on either screen returns one number');
+  const rows = await invoicesOf(c);
+  assert.equal(rows.length, 1); assert.deepEqual([rows[0].application_id, rows[0].placement_id], [app, pl]);
+  assert.equal((await links(pl)).linked, app, 'linked to the exact application');
+});
+
+test('two vacancies for the same candidate at one company: the placement needs an explicit choice, and only one draft results', async () => {
+  const c = await legacyCandidate();
+  const pl = await legacyPlacement(c);
+  const jobB = await secondJob('Packing Supervisor');
+  const { app: appA } = await hire('unused', { cand: c, direct: true });
+  const { app: appB } = await hire('unused', { cand: c, direct: true, job: jobB, joinedDaysAgo: 34 });
+  assert.equal((await links(pl)).choices.length, 2);
+  assert.match(await failure(placement({ action: 'invoice', id: pl })) ?? '', /Choose which KaamSetu application this placement is \(the candidate has 2/);
+  assert.equal((await invoicesOf(c)).length, 0, 'ambiguity creates nothing');
+  const other = await makeCandidate(api, 'Not This Person');
+  const otherApp = (await as1(other, 'select public.apply_to_job($1) id', [jobId])).id;
+  assert.match(await failure(placement({ action: 'link-application', id: pl, application_id: otherApp })) ?? '', /Choose one of this candidate/);
+  await placement({ action: 'link-application', id: pl, application_id: appB });
+  const n = await placement({ action: 'invoice', id: pl });
+  assert.equal((await invoicesOf(c))[0].application_id, appB);
+  // The other vacancy is the same actual hire (joining windows overlap): no second draft on either screen.
+  assert.match(await failure(closing({ action: 'invoice', application_id: appA })) ?? '', new RegExp(`Same hire as invoice ${n}`));
+  assert.match(await failure(placement({ action: 'link-application', id: pl, application_id: appA })) ?? '', /already has an invoice for another application/);
+  assert.equal((await invoicesOf(c)).length, 1);
+});
+
+test('a separately verified rehire is billed only when the written terms allow a rehire fee', async () => {
+  const { c, app: first } = await hire('Rehire Candidate', { joinedDaysAgo: 80 });
+  // Terms for CONTACT already exist (8.33%, rehire not allowed) from the journey test.
+  const n1 = (await closing({ action: 'invoice', application_id: first })).number;
+  const jobR = await secondJob('Inventory Lead');
+  const { app: again } = await hire('unused', { cand: c, direct: true, job: jobR, joinedDaysAgo: 35 });
+  assert.match(await failure(closing({ action: 'invoice', application_id: again })) ?? '', new RegExp(`rehire after invoice ${n1}, and the written terms for ${CONTACT} do not allow a rehire fee`));
+  await placement({ action: 'terms', email: CONTACT, fee_percent: 8.33, payment_days: 15, replacement_days: 30, agreed_on: await days(-40),
+    note: 'Signed terms by email from meera@harbour-foods.example; rehires are billed again', rehire_fee: true });
+  const r = await closing({ action: 'invoice', application_id: again });
+  assert.equal(r.created, true);
+  const rows = await invoicesOf(c);
+  assert.deepEqual(rows.map((x) => x.application_id), [first, again]);
+  assert.equal((await api.q('select terms from private.ops_invoices where number = $1', [r.number])).rows[0].terms.rehire_fee, true);
+  // Its own joining must be verified too: a rehire with only silence-confirmed joining is blocked.
+  const jobS = await secondJob('Loading Supervisor');
+  const { app: third } = await hire('unused', { cand: c, direct: true, job: jobS, joinedDaysAgo: 0, stopAt: 'hired' });
+  assert.match(await failure(closing({ action: 'invoice', application_id: third })) ?? '', /Joining is not recorded/);
+  await placement({ action: 'terms', email: CONTACT, fee_percent: 8.33, payment_days: 15, replacement_days: 30, agreed_on: await days(-40), note: 'Signed terms by email from meera@harbour-foods.example' });
+});
+
+test('a draft cannot be marked sent after its hire stops being eligible', async () => {
+  const { app } = await hire('Changed Later');
+  const n = (await closing({ action: 'invoice', application_id: app })).number;
+  const inv = (await api.q('select id from private.ops_invoices where number = $1', [n])).rows[0].id;
+  // The written-terms record is removed (note cleared) after the draft was made.
+  await placement({ action: 'terms', email: CONTACT, fee_percent: 8.33, payment_days: 15, agreed_on: await days(-40) });
+  assert.match(await failure(placement({ action: 'invoice-status', id: inv, status: 'sent' })) ?? '', /eligibility changed after this draft was made: Record where the employer agreed the terms in writing/);
+  await placement({ action: 'terms', email: CONTACT, fee_percent: 8.33, payment_days: 15, replacement_days: 30, agreed_on: await days(-40), note: 'Signed terms by email from meera@harbour-foods.example' });
+  // The company is suspended after the draft was made.
+  await api.as(admin, (s) => s(`select public.admin_review_company($1, 'suspend', 'QA: documents under review')`, [companyId]));
+  assert.match(await failure(placement({ action: 'invoice-status', id: inv, status: 'sent' })) ?? '', /The company is not active/);
+  assert.equal((await api.q('select status from private.ops_invoices where id = $1', [inv])).rows[0].status, 'draft');
+  await api.as(admin, (s) => s(`select public.admin_review_company($1, 'restore', 'QA: documents checked')`, [companyId]));
+  await placement({ action: 'invoice-status', id: inv, status: 'sent' });
+  assert.equal((await api.q('select status from private.ops_invoices where id = $1', [inv])).rows[0].status, 'sent');
+  // Void stays possible whatever happens.
+  await placement({ action: 'invoice-status', id: inv, status: 'void' });
 });
