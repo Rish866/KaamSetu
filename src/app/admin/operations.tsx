@@ -1,3 +1,4 @@
+import { copyText, draftAsText, mailtoFor } from '../../lib/draftMail';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
@@ -113,9 +114,9 @@ function Review({ tasks, paused, act, onError, focus }: { tasks: Task[]; paused:
       <Row><PrimaryButton label="Approve" icon="checkmark" disabled={paused} onPress={() => act({ action: 'review', id: t.id, state: 'approved' }, 'Approved.')} />
         <PrimaryButton label="Withhold" variant="secondary" disabled={paused} onPress={() => act({ action: 'review', id: t.id, state: 'withheld' }, 'Withheld.')} /></Row>
     </Card>)}
-    {approved.length > 0 && <><SectionHead title="Approved drafts" sub="Copy each draft into your Zoho Mail, send it yourself, then press Mark as sent. That starts reply tracking and schedules the follow-up." />
+    {approved.length > 0 && <><SectionHead title="Approved drafts" sub="Open in email app fills To, Subject and Body in your mail app (set Zoho Mail as the default). Check it, press Send there, then press Mark as sent here. That starts reply tracking and schedules the follow-up." />
       {approved.map((t) => <Card key={t.id} style={[{ gap: 8 }, t.id === focus && styles.focused]}><Draft r={t.result} />
-        <PrimaryButton label="Mark as sent (I sent it myself)" variant="secondary" icon="checkmark-done" disabled={paused} onPress={() => act({ action: 'mark-sent', id: t.id }, 'Marked as sent. Follow-up is scheduled.')} /></Card>)}</>}
+        <SendTools t={t} paused={paused} act={act} onError={onError} /></Card>)}</>}
     <SectionHead title="Agent packets" sub="Run the packet in Codex with the named skill, then record what was done." />
     {ready.length === 0 && <Card><Text style={styles.muted}>No packets waiting.</Text></Card>}
     {ready.map((t) => <Card key={t.id} style={{ gap: 8 }}>
@@ -129,6 +130,24 @@ function Review({ tasks, paused, act, onError, focus }: { tasks: Task[]; paused:
       {failed.map((t) => <Card key={t.id} style={styles.rowCard}><View style={{ flex: 1 }}><Text style={styles.title}>{labelize(t.kind)}</Text><Text style={styles.muted}>{t.error}</Text></View>
         <PrimaryButton label="Retry" variant="secondary" icon="refresh" onPress={() => act({ action: 'retry', id: t.id }, 'Queued again.')} /></Card>)}</>}
   </>;
+}
+
+// One tap to the founder's own mail app with the approved draft filled in; KaamSetu sends nothing.
+function SendTools({ t, paused, act, onError }: { t: Task; paused: boolean; act: Act; onError: (m: string) => void }) {
+  const d = { to: str(t.result?.to), subject: str(t.result?.subject), text: str(t.result?.text) };
+  const link = mailtoFor(d);
+  const [opened, setOpened] = useState(false); const [copied, setCopied] = useState(false);
+  return <View style={{ gap: 6 }}>
+    <Row>
+      <PrimaryButton label="Open in email app" icon="mail-open-outline" disabled={paused || !link}
+        onPress={async () => { try { await Linking.openURL(link!); setOpened(true); } catch { onError('No email app opened. Use Copy draft instead.'); } }} />
+      <PrimaryButton label={copied ? 'Copied' : 'Copy draft'} variant="secondary" icon="copy-outline" disabled={paused}
+        onPress={async () => { if (await copyText(draftAsText(d))) setCopied(true); else onError('Copying is not available here; select the draft text instead.'); }} />
+      <PrimaryButton label="Mark as sent (I sent it myself)" variant={opened || copied ? 'primary' : 'secondary'} icon="checkmark-done" disabled={paused}
+        onPress={() => act({ action: 'mark-sent', id: t.id }, 'Marked as sent. Follow-up is scheduled.')} />
+    </Row>
+    {(opened || copied) && <Text style={styles.muted}>After you press Send in Zoho Mail, press Mark as sent. Nothing has been sent by KaamSetu.</Text>}
+  </View>;
 }
 
 function Draft({ r }: { r: Record<string, unknown> | null }) {
