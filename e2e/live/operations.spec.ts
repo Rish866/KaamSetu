@@ -481,7 +481,11 @@ for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop'
     await note.getByRole('button', { name: 'Open', exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/operations\?section=(needs|review)/);
     if (/section=needs/.test(page.url())) {
-      await card(page, `Picker ${vp.name} opening in Pune`, 'Open Review').getByRole('button', { name: 'Open Review', exact: true }).click();
+      await page.waitForLoadState('networkidle');
+      const mine = card(page, email, 'Open Review');
+      await expect(mine.getByText(`Picker ${vp.name} opening in Pune`, { exact: false })).toBeVisible({ timeout: 20_000 });
+      await page.waitForLoadState('networkidle');
+      await mine.getByRole('button', { name: 'Open Review', exact: true }).click();
     }
     await expect(page).toHaveURL(new RegExp(`section=review&focus=${draft!}`));
     const firstDraft = page.getByText(/^To: /).first();
