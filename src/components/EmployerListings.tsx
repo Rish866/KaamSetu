@@ -24,7 +24,7 @@ const tone = (s: string) => (s === 'published' ? 'teal' : s === 'confirmed' ? 's
 const money = (d: Details) => (d.salary_min ? `₹${d.salary_min.toLocaleString('en-IN')}–${(d.salary_max ?? d.salary_min).toLocaleString('en-IN')} ${d.salary_period === 'annual' ? 'a year' : 'a month'}` : 'salary not set');
 const ist = (s: string) => new Date(s).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-export function EmployerListings() {
+export function EmployerListings({ focus }: { focus?: string } = {}) {
   const st = useLoad(async () => unwrap(await supabase.rpc('ops_listing_state')) as unknown as State, []);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const [view, setView] = useState('queue');
@@ -61,7 +61,7 @@ export function EmployerListings() {
         <Chips options={views} selected={[view]} onToggle={setView} />
         {view === 'new' && <Ask contacts={s.contacts} onLink={link} />}
         {view !== 'new' && (view === 'queue' ? queue : s.listings).length === 0 && <Card><Text style={styles.muted}>Nothing here. Use “Ask an employer” after they reply with interest.</Text></Card>}
-        {view !== 'new' && (view === 'queue' ? queue : s.listings).map((l) => <ListingCard key={l.id} l={l} act={act} onLink={link} />)}
+        {view !== 'new' && (view === 'queue' ? queue : s.listings).slice().sort((a, b) => Number(b.id === focus) - Number(a.id === focus)).map((l) => <ListingCard key={l.id} l={l} act={act} onLink={link} focused={l.id === focus} />)}
       </>}
     </StateView>
   </>;
@@ -95,10 +95,10 @@ function Ask({ contacts, onLink }: { contacts: Contact[]; onLink: (b: Record<str
   </Card>;
 }
 
-function ListingCard({ l, act, onLink }: { l: Listing; act: (b: Record<string, unknown>, ok: string) => Promise<unknown>; onLink: (b: Record<string, unknown>) => Promise<void> }) {
+function ListingCard({ l, act, onLink, focused }: { l: Listing; act: (b: Record<string, unknown>, ok: string) => Promise<unknown>; onLink: (b: Record<string, unknown>) => Promise<void>; focused?: boolean }) {
   const d = l.confirmed ?? l.proposal;
   const [reason, setReason] = useState('');
-  return <Card style={{ gap: 8 }}>
+  return <Card style={[{ gap: 8 }, focused && { borderColor: colors.saffron, borderWidth: 2 }]}>
     <Row><Pill tone={tone(l.status)}>{labelize(l.status)}</Pill><Text style={styles.title}>{d.title}</Text><Text style={styles.muted}>{l.company}</Text>
       {l.reminder_due && <Pill tone="saffron">Reminder due</Pill>}{l.overdue && <Pill tone="coral">Decision overdue</Pill>}</Row>
     <Text style={styles.muted}>{[d.city, d.locality, money(d), d.shift, d.vacancies ? `${d.vacancies} vacancies` : null, d.fill_by ? `hire by ${d.fill_by}` : null].filter(Boolean).join(' · ')}</Text>

@@ -450,3 +450,50 @@ test('needs action: an introduction draft appears, Open Review resolves it, and 
   await expect(page.getByText('Waiting for employer', { exact: true })).toBeVisible({ timeout: 20_000 });
   expect(draft!).toBeTruthy();
 });
+
+// The in-app digest takes the founder to Needs action, and each item opens its exact record first — on mobile and desktop.
+for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop', width: 1366, height: 900 }]) {
+  test(`digest → Needs action → exact record on ${vp.name}`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+    const page = await ctx.newPage();
+    const email = `digest-${vp.name}-${run}@ops-example.test`;
+    const admin = (await db.query('select id, account_kind from public.profiles where email = $1', [env.adminEmail])).rows[0];
+    const c = await db.connect();
+    let draft: string;
+    try {
+      await c.query('begin'); await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [admin.id]);
+      await c.query('select public.ops_action($1::jsonb)', [JSON.stringify({ action: 'lead', email, company: `QA Digest ${vp.name} ${run}`, role: `Picker ${vp.name}`, location: 'Pune',
+        source: 'https://ops-example.test/careers', observed: (await c.query('select private.ops_today()::text d')).rows[0].d })]);
+      draft = (await c.query('select public.ops_action($1::jsonb) r', [JSON.stringify({ action: 'outreach', email })])).rows[0].r;
+      await c.query('commit');
+    } finally { c.release(); }
+    await db.query('select public.ops_tick()');
+    // Earlier specs ran the real ops worker, which may already have sent today's digest: start from a clean slate.
+    await db.query(`delete from public.notifications where recipient_id = $1 and kind = 'ops.needs_action'`, [admin.id]);
+    await db.query('delete from private.ops_needs_digest where day = private.ops_today()');
+    const before = (await db.query('select count(*)::int n from private.email_outbox')).rows[0].n;
+    const r = (await db.query('select public.ops_routine_run() r')).rows[0].r;
+    expect(r.digest_sent).toBe(true);
+    expect((await db.query('select count(*)::int n from private.email_outbox')).rows[0].n).toBe(before);
+
+    await signIn(page, 'admin', { email: env.adminEmail }, env.adminPassword); await expectPortal(page, 'admin');
+    await page.goto(`${env.base}/${admin.account_kind === 'employer' ? 'employer' : 'candidate'}/notifications`);
+    const note = card(page, 'item(s) need your action', 'Open');
+    await expect(note.getByText(/^First: /)).toBeVisible({ timeout: 20_000 });
+    await note.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/operations\?section=(needs|review)/);
+    if (/section=needs/.test(page.url())) {
+      await page.waitForLoadState('networkidle');
+      const mine = card(page, email, 'Open Review');
+      await expect(mine.getByText(`Picker ${vp.name} opening in Pune`, { exact: false })).toBeVisible({ timeout: 20_000 });
+      await page.waitForLoadState('networkidle');
+      await mine.getByRole('button', { name: 'Open Review', exact: true }).click();
+    }
+    await expect(page).toHaveURL(new RegExp(`section=review&focus=${draft!}`));
+    const firstDraft = page.getByText(/^To: /).first();
+    await expect(firstDraft).toContainText(`To: ${email}`, { timeout: 20_000 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, 'no horizontal scrolling').toBeLessThanOrEqual(1);
+    await ctx.close();
+  });
+}
