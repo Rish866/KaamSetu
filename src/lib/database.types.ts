@@ -789,6 +789,7 @@ export type Database = {
           body: string;
           read_at: string | null;
           created_at: string;
+          link: string | null;
         };
         Insert: {
           id?: string;
@@ -798,6 +799,7 @@ export type Database = {
           body: string;
           read_at?: string | null;
           created_at?: string;
+          link?: string | null;
         };
         Update: Partial<Database['public']['Tables']['notifications']['Insert']>;
         Relationships: [];

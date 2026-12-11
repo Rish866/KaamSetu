@@ -47,7 +47,7 @@ test('feed failures: one retry is routine; a missed daily success appears once; 
   await claimFinish(true); await claimFinish(true);
   assert.equal((await keys()).filter((k) => k === `feed:${feed}`).length, 1, 'repeated retries are one item');
   const it = await item(`feed:${feed}`);
-  assert.deepEqual([it.kind, it.owner, it.overdue, it.section, it.link], ['feed', 'founder', true, 'sourcing', '/admin/operations?section=sourcing']);
+  assert.deepEqual([it.kind, it.owner, it.overdue, it.section, it.link], ['feed', 'founder', true, 'sourcing', `/admin/operations?section=sourcing&focus=${feed}`]);
   await claimFinish(false);
   assert.ok(!(await keys()).includes(`feed:${feed}`), 'resolved by a successful scan');
   await sourcing({ action: 'set-feed', id: feed, active: false });
