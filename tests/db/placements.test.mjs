@@ -1,5 +1,5 @@
 // Candidate sourcing and closing (migration 202612110001): opted-in matching, candidate permission before any identity
-// is revealed, the interview → offer → joining → 30-day pipeline, and invoice drafts only on agreed terms.
+// is revealed, and the interview → offer → joining → 30-day pipeline. Invoice drafts are covered by tests/db/closing.test.mjs.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { failure } from './harness.mjs';
@@ -66,7 +66,7 @@ test('identity stays hidden until the candidate allows it; declining and withdra
   assert.match(await failure(respond(far, m.id, true)), /no longer available/, 'a decline is final for this request');
 });
 
-test('pipeline steps need their facts, the 30-day check waits 30 days, invoices need agreed terms', async () => {
+test('pipeline steps need their facts, the 30-day check waits 30 days, and founder-entered stages alone never produce an invoice', async () => {
   const p = row('Open Asha CRM', await state());
   assert.match(await failure(act({ action: 'stage', id: p.id, stage: 'joined', joining_date: '2026-12-01' })), /not possible from shared/);
   assert.match(await failure(act({ action: 'stage', id: p.id, stage: 'interview' })), /interview date/);
@@ -77,16 +77,12 @@ test('pipeline steps need their facts, the 30-day check waits 30 days, invoices 
   const s = await state();
   assert.equal(row('Open Asha CRM', s).check_due, true);
   assert.equal(s.requirements.find((r) => r.id === reqId).status, 'filled', 'one vacancy filled');
-  assert.match(await failure(act({ action: 'invoice', id: p.id })), /fee terms/);
   assert.match(await failure(act({ action: 'terms', email: 'hr@place.example', fee_percent: 45, agreed_on: '2026-12-01' })), /Check the numbers/);
-  await act({ action: 'terms', email: 'hr@place.example', fee_percent: 8.33, payment_days: 15, agreed_on: '2026-12-01' });
-  const number = await act({ action: 'invoice', id: p.id });
-  assert.match(number, /^KS-\d{4}-0001$/);
-  const inv = (await state()).invoices[0];
-  assert.deepEqual([inv.amount_inr, inv.status, inv.candidate_name], [39984, 'draft', 'Open Asha']);
-  assert.match(await failure(act({ action: 'invoice', id: p.id })), /already has an invoice/);
-  await act({ action: 'invoice-status', id: inv.id, status: 'sent' });
-  assert.match(await failure(act({ action: 'invoice-status', id: inv.id, status: 'sent' })), /cannot move/);
+  await act({ action: 'terms', email: 'hr@place.example', fee_percent: 8.33, payment_days: 15, agreed_on: '2026-12-01', note: 'Signed terms email' });
+  // Since 202612170001 the Placements view no longer drafts invoices from founder-entered stages alone: billing needs the
+  // candidate's KaamSetu hire with joining and day 30 confirmed (tests/db/closing.test.mjs covers the eligible path).
+  assert.match(await failure(act({ action: 'invoice', id: p.id })), /Not ready to invoice: joining and day 30 must be recorded and confirmed in KaamSetu/);
+  assert.equal((await state()).invoices.length, 0);
   await act({ action: 'stage', id: p.id, stage: 'retained' });
   const hist = (await api.as(admin, (s) => s('select public.ops_placement_history($1) h', [p.id]))).rows[0].h.map((e) => e.stage);
   assert.deepEqual(hist.reverse(), ['suggested', 'asked', 'consented', 'shared', 'interview', 'offer', 'joined', 'retained']);

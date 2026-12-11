@@ -1071,6 +1071,8 @@ export type Database = {
       cancel_interview: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_request uuid) => void */
       cancel_privacy_request: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_company uuid) => jsonb */
+      company_hires: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_company uuid) => TABLE(interview_id uuid, application_id uuid, job_title text, candidate_name text, proposed_at timestamp with time zone, mode text, meeting_details text, status text, response_note text) */
       company_interviews: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_job uuid) => jsonb */
@@ -1156,9 +1158,15 @@ export type Database = {
       /** (p jsonb) => jsonb */
       ops_action: { Args: Record<string, unknown>; Returns: unknown };
       /** (p jsonb) => jsonb */
+      ops_closing_action: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
+      ops_closing_state: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p jsonb) => jsonb */
       ops_content_action: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       ops_content_state: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_application uuid) => jsonb */
+      ops_hire_timeline: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       ops_invitation_state: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_email text) => jsonb */
@@ -1177,6 +1185,8 @@ export type Database = {
       ops_placement_action: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_id uuid) => jsonb */
       ops_placement_history: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_placement uuid) => jsonb */
+      ops_placement_link_options: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       ops_placement_state: { Args: Record<string, unknown>; Returns: unknown };
       /** (p jsonb) => jsonb */
@@ -1237,6 +1247,8 @@ export type Database = {
       set_member_role: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_email_updates boolean) => void */
       set_notification_preferences: { Args: Record<string, unknown>; Returns: unknown };
+      /** (p_application uuid, p_ctc_annual integer) => void */
+      set_offer_ctc: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_company uuid, p_days integer) => void */
       set_review_commitment: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_company uuid, p_identifier_type text, p_identifier_value text, p_evidence_path text DEFAULT NULL::text) => void */

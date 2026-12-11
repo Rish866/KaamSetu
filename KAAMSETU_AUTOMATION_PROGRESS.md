@@ -2,7 +2,14 @@
 
 ## Current shared status 9 December 2026 IST
 
-**Current phase:** Phase C in the [Kiro execution handoff](docs/KIRO_AUTOMATION_HANDOFF.md). Content tracking is merged after a verified production migration. Verified employer invitations are in staging and are synced with main for fresh CI. Phase B onboarding is live. Real outreach, social publication tests, the pilot and store publication are deferred.
+**Current phase:** Phase D (closing and billing) in staging, per the [Kiro execution handoff](docs/KIRO_AUTOMATION_HANDOFF.md). Phases B and C are live in production (`bb87a82`). Real outreach, live invoicing, the pilot and store publication are on hold. Social posting stays manual.
+
+## Phase C production handoff 11 December 2026 IST
+
+- [PR #56](https://github.com/Rish866/KaamSetu/pull/56) released job Reels, captions and application attribution at `2384a98`. The [apply run](https://github.com/Rish866/KaamSetu/actions/runs/48594903144) verified the encrypted backup, applied only `202612150001_job_content.sql` and passed the database checks. The real-worker render and attribution journey passed in staging.
+- [PR #57](https://github.com/Rish866/KaamSetu/pull/57) released verified employer invitations and per-opening contact consent at `bb87a82`. The first apply attempt was cancelled before any step executed. [Attempt 2](https://github.com/Rish866/KaamSetu/actions/runs/48600881632/attempts/2) verified encrypted backup artifact 16431118372 and applied only `202612160001_verified_invitations.sql`. Catalog and public API checks passed. The [Pages deploy](https://github.com/Rish866/KaamSetu/actions/runs/48603617334) passed. The live site served the merge SHA and the employer and candidate routes returned HTTPS 200. The authenticated consent and withdrawal journey passed in [staging CI](https://github.com/Rish866/KaamSetu/actions/runs/48596688281).
+- The [production worker](https://github.com/Rish866/KaamSetu/actions/runs/48652181144) passed on `bb87a82`. It logged zero invitation reminders or overdue items, zero feeds due, and zero watched contacts. It confirmed Zoho connection, an inbox check, and disabled automated sending. This run confirms the deployed worker paths, while a fresh feed scan, live CRM reply capture and real invitation delivery still need evidence.
+- **Next:** Reuse the existing placements, hiring stages, consent, employer fee terms and invoice drafts. Connect job and candidate records to one CRM history. Prove a staging flow from sourced vacancy and verified employer permission through candidate consent, interview, offer, confirmed joining, 30 active days and one invoice draft. Cover retries, withdrawals, early departure and missing terms. Keep spend at ₹0, use owned test accounts and keep live outreach and billing gated. The founder handles CA and privacy review.
 
 | Area | Verified status and remaining work |
 | --- | --- |
@@ -15,6 +22,58 @@
 | Founder scope | Play Store, App Store and the real-employer pilot are deferred. Fee and replacement terms are subject to written employer agreement. Use owned test accounts and staging fixtures for further proof. |
 
 Fetch GitHub before resuming in either tool. Update this file, phase PRs and evidence after meaningful progress. The older local Cloudflare Worker prototype and unpushed migration are superseded by the merged Supabase path. They remain in the original checkout and are not part of this handoff. The public repository holds project code and sanitized evidence. Keep private leads, adviser correspondence, CRM exports and credentials outside it.
+
+## Phase D — closing and billing (Kiro, started 11 Dec 2026 03:15 IST; staging only)
+
+### Production evidence from the scheduled workers (read 11 Dec 2026 03:18 IST, worker logs only)
+- **Fresh vacancy import: verified in production.** On `ee1ea09` (after the Phase B feeds), runs [48578001969](https://github.com/Rish866/KaamSetu/actions/runs/48578001969), [48581284461](https://github.com/Rish866/KaamSetu/actions/runs/48581284461) and [48584357280](https://github.com/Rish866/KaamSetu/actions/runs/48584357280) logged `sourcing_feeds_scanned` 4 + 4 + 1 with `sourcing_openings_seen` 20 + 48 + 4 and `sourcing_openings_dated_30d` 5 + 12 + 1. On `bb87a82`, [run 48605071141](https://github.com/Rish866/KaamSetu/actions/runs/48605071141) scanned the 10th feed (35 regional openings, 7 dated in the last 30 days). No `sourcing_feed_retries`. All 10 feeds have a daily scan; the counters show openings seen in the covered cities, not how many were new rows.
+- **CRM reply capture: still unverified.** All 18 runs on `bb87a82` (10 Dec 17:30 → 21:45 UTC) logged `mail_connected=1, mail_inbox_checked=1, mail_sending_disabled=1, mail_watching=0`, and none logged `mail_events_recorded`. No contact has been marked as sent, so there is nothing to watch. This needs one real, founder-sent email and a reply, which is on hold with real outreach.
+- Invitation reminders and overdue notices: 0 in all 18 runs (no real invitations).
+
+### [PR #59](https://github.com/Rish866/KaamSetu/pull/59) — one journey from sourced vacancy to one invoice draft
+- Migration `202612170001_closing_billing.sql` reuses the listings, invitations, applications, interviews, hiring milestones, employer fee terms and invoice drafts. New: `private.offer_terms` (annual CTC, employer-recorded with the offer, locked at joining), `ops_invoices.application_id` (unique), `set_offer_ctc`, `ops_closing_state`, `ops_hire_timeline`, `ops_closing_action('invoice')`, and `company_hires` (an employer's own hires; invoices only once marked sent). A trigger mirrors milestones into the employer contact's CRM history.
+- Invoice rules: hired; CTC recorded; joining confirmed (counterparty, auto or admin); 30 days elapsed and day 30 confirmed; no no-show or early exit; terms saved with where they were agreed in writing. Amount = CTC × the saved fee %. One draft per hire; a retry returns it. 8.33% appears only as the suggested value.
+- UI: Admin → Business Operations → **Closing & billing** (ready / in progress / all, blockers, full history, Prepare invoice draft). Employer offer box: **Record offered CTC**. Fee terms form: 8.33 placeholder and a required "where agreed in writing" note.
+- Staging proof, `tests/db/closing.test.mjs` (4 tests, real functions only, synthetic data):
+  - Journey: hand-added vacancy → CRM lead → draft → manual send → synced reply → permission link → employer confirms → verified work email → founder publishes → verified owner → verified invitation accepted → shortlisted → interview confirmed → offer + CTC → accepted → joining confirmed (35 days ago) → day 30 confirmed. Missing terms, then unwritten terms, block the invoice; written 8.33% terms produce one ₹34,986 draft.
+  - Retries return the same number and a second row is refused. The timeline covers every step from "Vacancy found" to the invoice, and the CRM shows the milestones and the invoice.
+  - Blocked cases: withdrawal after acceptance, departure before day 30, joined 10 days ago, joining pending, day 30 pending, no CTC, hired but not joined. Day 30 cannot be reported early.
+  - A direct application follows the same rules, and its CTC locks after joining.
+  - Isolation: a second employer cannot set the CTC, read `company_hires`, see milestones (RLS) or report on another employer's hire. Employers and candidates cannot reach the closing state, invoicing, the timeline or invoice rows. The employer sees its invoice only after it is marked sent.
+  - Live-stack spec: a hire reaches day 30 through the real functions; Admin's Closing & billing shows the CTC and full history, prepares one ₹24,990 draft, and a retry creates nothing.
+- Local results: lint, typecheck, unit 41, workers 10, db 192, web build, browser 66.
+- **Staging passed on `2995787`:** [CI 48657772031](https://github.com/Rish866/KaamSetu/actions/runs/48657772031), all 7 jobs green. The real-Postgres job ran the 4 closing tests, with retries sent in parallel. The live-stack job ran `closing: hire, verified joining and day 30 lead to one invoice draft from Admin` (8.8 s; 44 live specs passed). The first CI run on `ac75426` failed lint (an apostrophe in UI text and an unused import). My local lint check had shown only the last output line, which hid the error. Fixed in `2995787`.
+- **Billing review fixes, 11 Dec 2026 (before any production dry-run):**
+  - Gap found: the older Placements "invoice" action drafted an invoice from founder-entered stages on the day of joining (reproduced against the previous migration: `CREATED`). Fixed: it now delegates to the same routine as Closing & billing (`private.ops_invoice_application`) and needs the candidate's KaamSetu hire (`refused` after the fix).
+  - One hire, one draft across both paths: the draft is unique per application and per candidate and company (non-void). Retries from either path return the existing draft, and the placement is linked to it.
+  - Joining and day 30 qualify only when confirmed by the counterparty or by a recorded admin decision (`ops_closing_action('decide')`, reason of at least 10 characters). A silence-based auto-confirmation does not qualify.
+  - Terms are bound to the contact who listed the vacancy (`private.ops_job_contact`), not the latest contact of the company. The applicable terms are saved on the draft (`ops_invoices.terms`, also `candidate_id`, `company_id`, `source`).
+  - `202612170001` is now generated by `scripts/sqlgen/build-closing.py` (ops_placement_action is a patched copy of 202612110001).
+  - New regressions (8 tests in `tests/db/closing.test.mjs`): legacy-path early invoicing; the same hire across both paths in both orders; a second application of an invoiced candidate at the same company; auto-confirmed joining and day 30 blocked until decided; one company with two contacts on 8.33% and 7% terms, with the 7% draft (₹29,400) unchanged after later edits. `tests/db/placements.test.mjs` now asserts the legacy path refuses.
+  - Local: lint (0 problems), typecheck, unit 41, workers 10, db 196, web build, browser 66.
+  - PR #58's Phase C production handoff is merged into this branch and preserved.
+- **Second billing review, 11 Dec 2026:**
+  - The candidate-and-company unique index from the first fix would have blocked a legitimate rehire. It is replaced by a rule in `invoice_blockers`, which runs under a company lock. The same candidate at the same company with joining within 30 days of the earlier invoiced joining is the **same hire** (no second draft). Later, it is a **rehire**, billed only when the vacancy's written terms set `rehire_fee` and its own milestones are verified.
+  - Legacy placements now link to an exact application (`ops_placements.application_id`). With one possible application it is linked automatically; with several, the founder must choose (`link-application`, `ops_placement_link_options`, "Which application?" in the UI). A link to another candidate's application, or a relink after an invoice, is refused.
+  - **Mark sent** re-runs the eligibility check, and a new blocker refuses invoicing when the company is not active.
+  - New regressions (12 in `tests/db/closing.test.mjs`):
+    - One hire reached through both screens: 4 retries, run in parallel on real Postgres, give one number, linked to the exact application.
+    - Two vacancies at one company: an explicit choice is required, the ambiguity creates nothing, and the other vacancy is refused as the same hire.
+    - A rehire is refused under terms without a rehire fee and allowed with one (two drafts, `rehire_fee` saved on the draft); a rehire not yet joined stays blocked.
+    - Sending is refused after the written-terms note is cleared and after the company is suspended, allowed after restore, and void is always possible.
+  - **Staging passed on `3be78a6`:** [CI 48725839061](https://github.com/Rish866/KaamSetu/actions/runs/48725839061), all 7 jobs green. The real-Postgres job ran all 12 closing tests, including the 4 new ones. The live-stack Admin closing spec passed (44 live specs). Locally: lint 0 problems, typecheck, unit 41, workers 10, db 200, web build, browser 66.
+  - **Dry-run not started yet:** the earlier read-only dry-run [48665116722](https://github.com/Rish866/KaamSetu/actions/runs/48665116722) (on `5c9ae01`) has been `queued` with zero jobs since 10 Dec 22:42 UTC. Cancel and force-cancel both return HTTP 409. Two Background-workers runs from 24 Nov are stuck the same way, and later runs were not blocked by them. A new dry-run waits until GitHub shows the old run as terminal, or until the owner decides otherwise.
+- **Third billing review, 11 Dec 2026:**
+  - Gap: the rehire check compared a hire with the latest other draft for the same candidate and company. Once a later rehire draft existed, the earlier valid draft became "the same hire" and could no longer be marked sent. Fixed in `invoice_blockers`:
+    - The same-hire check compares with every other live draft in either order: joining dates less than 30 days apart mean the same hire.
+    - Only earlier drafts make a hire a rehire, and only then do the rehire terms apply.
+  - Regressions (14 tests in `tests/db/closing.test.mjs`):
+    - An original draft and an eligible later rehire draft are both marked sent.
+    - Overlap is refused in reverse order: an application joining 15 days before an invoiced one is the same hire.
+    - A hire invoiced after a later one is never treated as its rehire. The later one then becomes a rehire, and under terms without a rehire fee it can no longer be sent.
+    - Both new tests fail against the previous migration and pass with the fix.
+  - **Staging passed on `41fe5e5`:** [CI 48729620916](https://github.com/Rish866/KaamSetu/actions/runs/48729620916), all 7 jobs green. The real-Postgres job ran both new tests; 44 live specs passed. Locally: lint 0 problems, typecheck, unit 41, workers 10, db 202. The read-only dry-run result is recorded on PR #59.
+- Not done: production dry-run and apply (owner approvals), CA-approved invoice format, real invoicing (on hold).
 
 ## Phase C — content and candidate acquisition (Kiro, started 10 Dec 2026 IST; staging only)
 

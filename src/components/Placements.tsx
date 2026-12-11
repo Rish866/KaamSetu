@@ -156,8 +156,7 @@ function PlacementCard({ p, today, act }: { p: Placement; today: string; act: Ac
     {p.stage === 'joined' && <Row>
       <PrimaryButton label="Still working after 30 days" icon="ribbon-outline" disabled={!p.check_due} onPress={() => act({ action: 'stage', id: p.id, stage: 'retained' }, '30-day check recorded.')} />
       <PrimaryButton label="Left before 30 days" variant="ghost" onPress={() => act({ action: 'stage', id: p.id, stage: 'left', note: note || undefined }, 'Recorded.')} /></Row>}
-    {['joined', 'retained'].includes(p.stage) && !p.invoice && <PrimaryButton label="Prepare invoice draft" icon="document-text-outline" variant="secondary"
-      onPress={() => act({ action: 'invoice', id: p.id }, 'Invoice draft prepared under Fee terms & invoices.')} />}
+    {['joined', 'retained'].includes(p.stage) && !p.invoice && <LinkAndInvoice id={p.id} act={act} />}
     <Row><Field label="Note" value={note} onChangeText={setNote} maxLength={1000} />
       <PrimaryButton label="Save note" variant="ghost" disabled={!note.trim()} onPress={async () => { if (await act({ action: 'note', id: p.id, note }, 'Note saved.')) setNote(''); }} />
       <PrimaryButton label={history ? 'Hide history' : 'History'} variant="ghost" onPress={showHistory} /></Row>
@@ -167,20 +166,22 @@ function PlacementCard({ p, today, act }: { p: Placement; today: string; act: Ac
 }
 
 function Billing({ state, leads, act }: { state: State; leads: Lead[]; act: Act }) {
-  const blank = { email: '', fee_percent: '', replacement_days: '0', payment_days: '15', agreed_on: state.today, note: '' };
+  const blank = { email: '', fee_percent: '', replacement_days: '0', payment_days: '15', agreed_on: state.today, note: '', rehire_fee: '' };
   const [f, setF] = useState(blank);
   const [show, setShow] = useState<string | null>(null);
   return <>
     <Card style={{ gap: 10 }}>
       <SectionHead title="Fee terms agreed with an employer" sub="Enter only what the employer accepted in writing. Nothing is charged automatically; invoice drafts use these terms." />
       <LeadPicker leads={leads} value={f.email} onChange={(email) => setF({ ...f, email })} />
-      <Row><Field label="Fee, % of annual CTC" value={f.fee_percent} onChangeText={(fee_percent) => setF({ ...f, fee_percent })} keyboardType="decimal-pad" />
+      <Row><Field label="Fee, % of annual CTC" value={f.fee_percent} onChangeText={(fee_percent) => setF({ ...f, fee_percent })} keyboardType="decimal-pad" placeholder="8.33 (proposed)" hint="Enter only what the employer agreed in writing." />
         <Field label="Free replacement (days)" value={f.replacement_days} onChangeText={(replacement_days) => setF({ ...f, replacement_days })} keyboardType="number-pad" />
         <Field label="Payment due (days)" value={f.payment_days} onChangeText={(payment_days) => setF({ ...f, payment_days })} keyboardType="number-pad" />
         <Field label="Agreed on (YYYY-MM-DD)" value={f.agreed_on} onChangeText={(agreed_on) => setF({ ...f, agreed_on })} /></Row>
-      <Field label="Where it was agreed (e.g. email of 3 Dec)" value={f.note} onChangeText={(note) => setF({ ...f, note })} maxLength={500} />
+      <Chips options={[{ id: 'yes', label: 'The written terms charge a fee again if the same person is rehired later' }]} selected={f.rehire_fee ? ['yes'] : []}
+        onToggle={() => setF({ ...f, rehire_fee: f.rehire_fee ? '' : 'yes' })} />
+      <Field label="Where it was agreed in writing (required for invoices)" value={f.note} onChangeText={(note) => setF({ ...f, note })} maxLength={500} />
       <PrimaryButton label="Save terms" icon="save-outline" disabled={!f.email || !f.fee_percent.trim()} onPress={async () => {
-        if (await act({ action: 'terms', email: f.email, fee_percent: num(f.fee_percent), replacement_days: num(f.replacement_days), payment_days: num(f.payment_days), agreed_on: f.agreed_on, note: f.note }, 'Terms saved.')) setF(blank); }} />
+        if (await act({ action: 'terms', email: f.email, fee_percent: num(f.fee_percent), replacement_days: num(f.replacement_days), payment_days: num(f.payment_days), agreed_on: f.agreed_on, note: f.note, rehire_fee: Boolean(f.rehire_fee) }, 'Terms saved.')) setF(blank); }} />
     </Card>
     {state.terms.length > 0 && <Card style={{ gap: 6 }}><SectionHead title="Saved terms" />
       {state.terms.map((t) => <Text key={t.email} style={styles.muted}>{t.company} ({t.email}): {t.fee_percent}% of annual CTC · replacement {t.replacement_days} days · pay within {t.payment_days} days · agreed {t.agreed_on}{t.note ? ` · ${t.note}` : ''}</Text>)}</Card>}
@@ -196,6 +197,22 @@ function Billing({ state, leads, act }: { state: State; leads: Lead[]; act: Act 
       {show === i.id && <Text selectable style={styles.body}>{`Invoice ${i.number}\nDate: ${i.created_at.slice(0, 10)}\nFrom: Aarvya Global Ventures LLP (KaamSetu)\nTo: ${i.company}\n\nRecruitment fee for ${i.candidate_name}, ${i.role}, joined on ${i.joining_date}.\nAnnual CTC ${inr(i.ctc_annual)} × ${i.fee_percent}% = ${inr(i.amount_inr)}\nTaxes: [FILL IN GST if registered]\nPayment due by ${i.due_on}.\nBank details: [FILL IN]`}</Text>}
     </Card>)}
   </>;
+}
+
+type Choice = { application_id: string; job: string; company: string; stage: string; joined_on: string | null };
+// A placement is billed through the exact KaamSetu application it corresponds to; with several, choose one (202612170001).
+function LinkAndInvoice({ id, act }: { id: string; act: Act }) {
+  const [opts, setOpts] = useState<{ linked: string | null; choices: Choice[] } | null>(null);
+  async function load() { const { data } = await supabase.rpc('ops_placement_link_options', { p_placement: id }); setOpts(data as unknown as typeof opts); }
+  return <View style={{ gap: 6 }}>
+    <Row><PrimaryButton label="Prepare invoice draft" icon="document-text-outline" variant="secondary"
+      onPress={async () => { const r = await act({ action: 'invoice', id }, 'Invoice draft prepared under Fee terms & invoices.'); if (!r) await load(); }} />
+      <PrimaryButton label="Which application?" variant="ghost" onPress={load} /></Row>
+    {opts && (opts.choices.length === 0 ? <Text style={styles.muted}>No KaamSetu application at an onboarded employer. Billing needs the hire, joining and day 30 recorded in KaamSetu.</Text>
+      : opts.choices.map((c) => <Row key={c.application_id}><Text style={styles.muted}>{c.job} · {c.company} · {labelize(c.stage)}{c.joined_on ? ` · joined ${c.joined_on}` : ''}</Text>
+        {opts.linked === c.application_id ? <Pill tone="teal">Linked</Pill>
+          : <PrimaryButton label="This one" variant="ghost" onPress={async () => { if (await act({ action: 'link-application', id, application_id: c.application_id }, 'Linked.')) await load(); }} />}</Row>))}
+  </View>;
 }
 
 const styles = StyleSheet.create({
