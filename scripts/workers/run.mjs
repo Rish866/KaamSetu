@@ -158,6 +158,12 @@ async function ops() {
   const inv = await db.rpc('invitation_reminders_run');  // verified invitations: one reminder, one overdue notice (202612160001)
   if (inv.error && inv.error.code !== 'PGRST202') throw inv.error;
   if (inv.data) { bump('invitations_reminded', inv.data.reminded ?? 0); bump('invitations_overdue', inv.data.overdue ?? 0); }
+  const routine = await db.rpc('ops_routine_run');  // consent reminders and the daily Needs action notice (202612180001)
+  if (routine.error && routine.error.code !== 'PGRST202') throw routine.error;
+  if (routine.data && !routine.data.paused) {
+    bump('consent_reminders', routine.data.consent_reminders ?? 0); bump('needs_action_items', routine.data.needs_action ?? 0);
+    bump('needs_action_founder', routine.data.founder_items ?? 0); if (routine.data.digest_sent) bump('needs_action_digest_sent');
+  }
   const waiting = await must(db.rpc('ops_video_pending'));
   if (!waiting) return;
   if (spawnSync('ffmpeg', ['-version']).status !== 0) { bump('ops_videos_waiting_for_ffmpeg', waiting); return; }
