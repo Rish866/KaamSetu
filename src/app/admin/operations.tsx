@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { AppShell } from '../../components/AppShell';
@@ -5,6 +6,7 @@ import { EmployerComms } from '../../components/EmployerComms';
 import { EmployerListings } from '../../components/EmployerListings';
 import { JobContent } from '../../components/JobContent';
 import { InvitationsCrm } from '../../components/InvitationsCrm';
+import { NeedsAction } from '../../components/NeedsAction';
 import { ClosingBilling } from '../../components/ClosingBilling';
 import { EmployerSourcing } from '../../components/EmployerSourcing';
 import { Placements } from '../../components/Placements';
@@ -34,7 +36,10 @@ const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String
 export default function OperationsScreen() {
   const ops = useLoad(async () => unwrap(await supabase.rpc('ops_state')) as unknown as State, []);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
-  const [section, setSection] = useState('review');
+  const { section: linked } = useLocalSearchParams<{ section?: string }>();
+  const [section, setSection] = useState(typeof linked === 'string' && linked ? linked : 'needs');
+  const [seenLink, setSeenLink] = useState(linked);
+  if (linked !== seenLink) { setSeenLink(linked); if (typeof linked === 'string' && linked) setSection(linked); }
   const s = ops.data;
 
   async function act(body: Record<string, unknown>, ok: string) {
@@ -62,7 +67,8 @@ export default function OperationsScreen() {
           <Metric label="Employer leads" value={`${s.leads.length}`} icon="business-outline" />
           <Metric label="Failed" value={`${count('failed')}`} icon="alert-circle-outline" />
         </View>
-        <Chips options={[['review', 'Review'], ['sourcing', 'Sourcing'], ['leads', 'Leads'], ['email', 'Email & CRM'], ['listings', 'Listings'], ['content', 'Content'], ['invitations', 'Invitations'], ['billing', 'Closing & billing'], ['closing', 'Candidates & closing'], ['new', 'New work'], ['records', 'Costs & activity']].map(([id, label]) => ({ id, label }))} selected={[section]} onToggle={setSection} />
+        <Chips options={[['needs', 'Needs action'], ['review', 'Review'], ['sourcing', 'Sourcing'], ['leads', 'Leads'], ['email', 'Email & CRM'], ['listings', 'Listings'], ['content', 'Content'], ['invitations', 'Invitations'], ['billing', 'Closing & billing'], ['closing', 'Candidates & closing'], ['new', 'New work'], ['records', 'Costs & activity']].map(([id, label]) => ({ id, label }))} selected={[section]} onToggle={setSection} />
+        {section === 'needs' && <NeedsAction onOpen={setSection} />}
         {section === 'review' && <Review tasks={s.tasks} paused={s.paused} act={act} onError={(text) => setMsg({ tone: 'error', text })} />}
         {section === 'leads' && <Leads leads={s.leads} today={s.today} act={act} />}
         {section === 'sourcing' && <EmployerSourcing today={s.today} paused={s.paused} onDraftPrepared={ops.reload} />}

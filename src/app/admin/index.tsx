@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AppShell } from '../../components/AppShell';
@@ -20,9 +21,12 @@ type Act = { title: string; message?: string; confirm: string; run: (reason: str
 
 export default function AdminScreen() {
   const dash = useLoad(async () => unwrap(await supabase.rpc('admin_dashboard')) as unknown as Dash, []);
-  const [tab, setTab] = useState('overview'); const [act, setAct] = useState<Act | null>(null);
+  const { tab: linkedTab, milestone } = useLocalSearchParams<{ tab?: string; milestone?: string }>();
+  const [selectedTab, setTab] = useState(linkedTab === 'hiring' ? 'hiring' : 'overview');
+  const [act, setAct] = useState<Act | null>(null);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null); const [tick, setTick] = useState(0);
   const roles = dash.data?.roles ?? []; const visible = tabDefs.filter((t) => t.roles.some((r) => roles.includes(r)));
+  const tab = visible.some((t) => t.id === selectedTab) ? selectedTab : 'overview';
   const ask = (a: Act) => setAct(a);
   const props = { ask, tick, setMsg };
   return <AppShell role={`Admin · ${roles.join(', ') || '…'}`} title="Trust & safety console" subtitle="Every action needs a reason and is written to the immutable audit log">
@@ -30,7 +34,7 @@ export default function AdminScreen() {
       <Chips options={visible.map((t) => ({ id: t.id, label: t.label }))} selected={[tab]} onToggle={setTab} />
       {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}
       {tab === 'overview' && dash.data && <Overview d={dash.data} go={setTab} />}
-      {tab === 'companies' && <Companies {...props} />}{tab === 'jobs' && <Jobs {...props} />}{tab === 'reports' && <Reports {...props} />}{tab === 'hiring' && <HiringDisputes {...props} />}{tab === 'fees' && <AdminLedger tick={tick} />}{tab === 'funnel' && <Funnel />}
+      {tab === 'companies' && <Companies {...props} />}{tab === 'jobs' && <Jobs {...props} />}{tab === 'reports' && <Reports {...props} />}{tab === 'hiring' && <HiringDisputes {...props} milestone={milestone} />}{tab === 'fees' && <AdminLedger tick={tick} />}{tab === 'funnel' && <Funnel />}
       {tab === 'users' && <Users {...props} />}{tab === 'privacy' && <PrivacyQueue {...props} />}{tab === 'audit' && <Audit />}{tab === 'system' && <System {...props} />}{tab === 'access' && <Access {...props} />}
     </StateView>
     <ConfirmDialog visible={!!act} requireReason destructive={act?.destructive} title={act?.title ?? ''} message={act?.message} confirmLabel={act?.confirm ?? 'Confirm'} onCancel={() => setAct(null)}
@@ -105,11 +109,14 @@ function Reports({ ask, tick }: P) {
       {(status === 'open' || status === 'reviewing') && <Row>{status === 'open' && <PrimaryButton label="Start review" variant="secondary" onPress={() => resolve(r, 'reviewing', 'Start reviewing this report')} />}<PrimaryButton label="Action taken" onPress={() => resolve(r, 'actioned', 'Mark as actioned')} /><PrimaryButton label="Dismiss" variant="ghost" onPress={() => resolve(r, 'dismissed', 'Dismiss report')} /></Row>}</Card>)}</StateView></>;
 }
 
-function HiringDisputes({ ask, tick }: P) {
+function HiringDisputes({ ask, tick, milestone }: P & { milestone?: string }) {
   const q = useLoad(async () => (unwrap(await supabase.rpc('admin_hiring_disputes')) ?? []) as any[], [tick]);
+  const disputes = q.data ?? [];
+  const linked = disputes.find((r) => r.milestone_id === milestone);
+  const shown = linked ? [linked, ...disputes.filter((r) => r !== linked)] : disputes;
   const decide = (r: any, decision: 'confirm' | 'reject', title: string) => ask({ title, confirm: 'Save decision', message: 'Both sides are notified and see your reason.',
     run: (reason) => supabase.rpc('admin_resolve_hiring_milestone', { p_milestone: r.milestone_id, p_decision: decision, p_reason: reason }) });
-  return <StateView loading={q.loading} error={q.error} onRetry={q.reload} empty={(q.data ?? []).length === 0} emptyTitle="No disputed milestones">{(q.data ?? []).map((r) => <Card key={r.milestone_id} style={{ gap: 8 }}>
+  return <StateView loading={q.loading} error={q.error} onRetry={q.reload} empty={shown.length === 0} emptyTitle="No disputed milestones">{shown.map((r) => <Card key={r.milestone_id} style={{ gap: 8 }}>
     <Text style={styles.title}>{r.label} · {r.job_title} <Text style={styles.muted}>({r.company_name})</Text></Text>
     <Text style={styles.body}>Reported by the {r.reported_role} for {new Date(`${r.occurred_on}T00:00:00`).toLocaleDateString('en-IN')}{r.note ? `: ${r.note}` : ''}</Text>
     <Text style={styles.body}>Dispute: {r.dispute_reason}</Text><Text style={styles.muted}>Disputed {timeAgo(r.disputed_at)}</Text>

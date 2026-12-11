@@ -2,7 +2,7 @@
 
 ## Current shared status 9 December 2026 IST
 
-**Current phase:** Phase D (closing and billing) in staging, per the [Kiro execution handoff](docs/KIRO_AUTOMATION_HANDOFF.md). Phases B and C are live in production (`bb87a82`). Real outreach, live invoicing, the pilot and store publication are on hold. Social posting stays manual.
+**Current phase:** Founder workload, staging only. One Needs action queue in Admin → Business Operations. Phases B, C and D are live in production (`f368786`). Real outreach, live invoicing, the pilot and store publication are on hold. Social posting and Zoho outreach stay manual.
 
 ## Phase C production handoff 11 December 2026 IST
 
@@ -22,6 +22,42 @@
 | Founder scope | Play Store, App Store and the real-employer pilot are deferred. Fee and replacement terms are subject to written employer agreement. Use owned test accounts and staging fixtures for further proof. |
 
 Fetch GitHub before resuming in either tool. Update this file, phase PRs and evidence after meaningful progress. The older local Cloudflare Worker prototype and unpushed migration are superseded by the merged Supabase path. They remain in the original checkout and are not part of this handoff. The public repository holds project code and sanitized evidence. Keep private leads, adviser correspondence, CRM exports and credentials outside it.
+
+## Founder Needs action queue (Kiro, started 11 Dec 2026 12:55 IST; staging only)
+
+### Phase D release (verified in production, recorded by Codex on PR #59)
+- [Apply 48734615464](https://github.com/Rish866/KaamSetu/actions/runs/48734615464) on `49a584d`: verified encrypted backup artifact 16496511861 and applied only `202612170001_closing_billing.sql`. The repeat dry-run, migration history and catalog checks passed. The anonymous public API check passed with no fallback warning.
+- PR #59 merged at `f368786` after all eight checks were green on `49a584d`. [Pages 48735371970](https://github.com/Rish866/KaamSetu/actions/runs/48735371970): `version.json` serves `f368786`. Home, Admin Operations, Employer Discover and Candidate Applications returned HTTPS 200.
+- The vacancy-to-invoice-draft journey is proven in staging only. No live invoice or real outreach was created.
+- PR #58 (Phase C handoff) is merged, and main contains all of its content. Its only differing line, an older "current phase" line, has been superseded.
+- The stuck dry-run 48665116722 (queued, 0 jobs) did not block later production-database runs.
+
+### Production worker evidence (read 11 Dec 2026 12:54 IST, worker logs only)
+- 40 runs on `bb87a82` from 10 Dec 21:45 to 11 Dec 07:15 UTC, all green: `mail_connected`, `mail_inbox_checked` and `mail_sending_disabled` were 1 in every run; `mail_watching=0`; `sourcing_feeds_due=0`; invitation reminders and overdue notices 0.
+- **Fresh vacancy import:** unchanged. Verified on 10 Dec, 107 regional openings seen across the 10 feeds. No feed was due in this window; the next daily scans are due around 10 Dec 15:15 UTC + 24 h.
+- **CRM reply capture: still unverified.** No reply event has been recorded, because no contact has been marked as sent.
+
+### [PR #60](https://github.com/Rish866/KaamSetu/pull/60) — Needs action
+
+- Release review fixes: disputed milestones open the existing Hiring disputes resolver with the correct milestone first. Returning to Needs action refreshes the queue. Silence-confirmed milestones still link to Closing & billing.
+- New consent reminders and the founder digest write in-app notifications only. The database checks assert no email outbox entry for either. The staging browser journey resolves a dispute from Needs action and checks that the item clears.
+- Migration `202612180001_needs_action.sql`: `private.ops_needs_items()` derives items live from feeds, mail sync, the review and send queues, failed tasks, CRM replies, listings, placements, verified invitations, hiring milestones and invoices. One item per record key; the earliest due date wins on a duplicate.
+- Admin view `ops_needs_action()` orders items: pause first, then overdue, then founder-owned, then due date. Each item links to `/admin/operations?section=…`.
+- Worker `ops_routine_run()` (service only, in the ops task) sends a once-only candidate consent reminder after 3 days and a once-per-IST-day admin notification when founder items exist. It does nothing while paused.
+- UI: Admin → Business Operations opens on **Needs action** (Mine / Waiting on others / All, owner, due time in IST, an Open button); sections accept `?section=`.
+- Staging proof, `tests/db/needs-action.test.mjs` (9 tests, synthetic data):
+  - Access: admin only; the routine is service only.
+  - Feed retries: one retry is routine; a missed daily success appears once despite repeated failures; a successful scan clears it.
+  - Review → approve → send → Mark as sent, each step clearing its item; a duplicate inbound reply gives one item; the reply clears after a founder note.
+  - Listings: unanswered → reminder clears; waiting verification is not shown; verified → publish clears.
+  - Consent: one reminder, surfaced at day 7, allow → share clears.
+  - Content: one item per video task, and approval clears it.
+  - Pause/resume. Daily digest once per day. A Zoho sync error appears and clears.
+  - Hiring and billing: silence-confirmed joining → decision clears; late day 30 → report clears; ready to invoice → draft clears; an ineligible draft appears and clears when fixed.
+  - No duplicate keys; overdue items first.
+- Live-stack spec: the queue shows an introduction draft; Open Review → Approve moves it to "Send from Zoho"; the `?section=listings` deep link works.
+- Local results: lint 0 problems, typecheck, unit 41, workers 10, db 211, web build, browser 66.
+- Not done: production dry-run and apply (owner approvals).
 
 ## Phase D — closing and billing (Kiro, started 11 Dec 2026 03:15 IST; staging only)
 

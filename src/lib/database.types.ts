@@ -1181,6 +1181,8 @@ export type Database = {
       ops_mail_disconnect: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       ops_mail_state: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
+      ops_needs_action: { Args: Record<string, unknown>; Returns: unknown };
       /** (p jsonb) => jsonb */
       ops_placement_action: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_id uuid) => jsonb */
