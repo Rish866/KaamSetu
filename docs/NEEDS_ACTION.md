@@ -29,3 +29,12 @@ The ops worker (`ops_routine_run`, every 15 minutes) sends the one-time candidat
 anything needs you, one notification "KaamSetu: N item(s) need your action" to active admins. Both are in-app
 notifications. While operations are paused it does nothing. Logs show `needs_action_items`, `needs_action_founder`,
 `consent_reminders` and `needs_action_digest_sent`.
+
+## Straight to the record (migration 202612190001)
+- Each item's **Open …** button goes to `/admin/operations?section=…&focus=<record>`. Review, Listings and Closing &
+  billing show that record first, with a highlighted border. Hiring disputes open Admin → Hiring with that dispute first.
+- The daily notification says how many items need you and names the first one. It has an **Open** button: with one
+  item it opens that record; with more it opens Needs action. The candidate consent reminder opens the candidate's
+  Notifications. Both are in-app only and create no email.
+- A newly added feed that fails its first scans retries quietly every 2 hours. It is listed only after 26 hours
+  without any success since it was added.
