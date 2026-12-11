@@ -42,7 +42,12 @@ export function NeedsAction({ onOpen }: { onOpen: (section: string) => void }) {
       {i.detail ? <Text style={styles.muted}>{i.detail}</Text> : null}
       <Text style={styles.muted}>Owner: {ownerText[i.owner] ?? i.owner}{i.due_at ? ` · due ${new Date(i.due_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} IST` : ''}</Text>
       <PrimaryButton label={`Open ${sectionLabel[i.section] ?? i.section}`} variant="secondary" icon="arrow-forward" onPress={() => {
-        if (i.link) router.push(i.link as Href); else onOpen(i.section);
+        // Same screen: update its parameters (no second copy of the screen in the stack). Other screens: navigate.
+        if (i.link?.startsWith('/admin/operations?')) {
+          const q = new URLSearchParams(i.link.split('?')[1]);
+          router.setParams({ section: q.get('section') ?? i.section, focus: q.get('focus') ?? undefined });
+          onOpen(q.get('section') ?? i.section);
+        } else if (i.link) router.push(i.link as Href); else onOpen(i.section);
       }} />
     </Card>)}
     <PrimaryButton label={q.refreshing ? 'Refreshing…' : 'Refresh'} variant="ghost" icon="refresh" onPress={q.reload} />
