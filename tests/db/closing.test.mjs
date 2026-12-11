@@ -364,3 +364,52 @@ test('a draft cannot be marked sent after its hire stops being eligible', async 
   // Void stays possible whatever happens.
   await placement({ action: 'invoice-status', id: inv, status: 'void' });
 });
+
+// ---- Third review: a later rehire never blocks an earlier valid draft; overlap is checked in either order ------------
+const sendDraft = async (number) => {
+  const id = (await api.q('select id from private.ops_invoices where number = $1', [number])).rows[0].id;
+  await placement({ action: 'invoice-status', id, status: 'sent' });
+  return (await api.q('select status from private.ops_invoices where id = $1', [id])).rows[0].status;
+};
+const writtenTerms = (rehire) => placement({ action: 'terms', email: CONTACT, fee_percent: 8.33, payment_days: 15, replacement_days: 30, agreed_on: '2026-10-01',
+  note: rehire ? 'Signed terms by email from meera@harbour-foods.example; rehires are billed again' : 'Signed terms by email from meera@harbour-foods.example', rehire_fee: rehire });
+
+test('original draft, then an eligible later rehire draft: both can be marked sent', async () => {
+  await writtenTerms(true);
+  const jobO = await secondJob('Shift Supervisor');
+  const { c, app: original } = await hire('Original Then Rehire', { job: jobO, joinedDaysAgo: 85 });
+  const n1 = (await closing({ action: 'invoice', application_id: original })).number;
+  const job2 = await secondJob('Yard Supervisor');
+  const { app: rehire } = await hire('unused', { cand: c, direct: true, job: job2, joinedDaysAgo: 40 });
+  const n2 = (await closing({ action: 'invoice', application_id: rehire })).number;
+  assert.notEqual(n1, n2);
+  assert.deepEqual((await api.q('select private.invoice_blockers($1) b', [original])).rows[0].b, [], 'the earlier draft stays eligible');
+  assert.equal(await sendDraft(n1), 'sent', 'the earlier draft is not blocked by the later rehire');
+  assert.equal(await sendDraft(n2), 'sent');
+  await writtenTerms(false);
+});
+
+test('overlapping joining windows are the same hire in either order; only earlier hires decide rehire terms', async () => {
+  await writtenTerms(false);
+  const jobL = await secondJob('Dock Supervisor');
+  const { c, app: later } = await hire('Either Order', { job: jobL, joinedDaysAgo: 35 });
+  const nLater = (await closing({ action: 'invoice', application_id: later })).number;
+  // An application that joined 15 days EARLIER than the invoiced one overlaps it: same hire, no second draft.
+  const job2 = await secondJob('Cold Store Lead');
+  const { app: earlier } = await hire('unused', { cand: c, direct: true, job: job2, joinedDaysAgo: 50 });
+  assert.match(await failure(closing({ action: 'invoice', application_id: earlier })) ?? '', new RegExp(`Same hire as invoice ${nLater}`));
+  // A non-overlapping EARLIER hire (joined 80 days before) is the first hire, not a rehire: no rehire fee needed.
+  const d = await makeCandidate(api, 'First Hire Invoiced Last', { discovery: true, skills: ['CRM'] });
+  const job3 = await secondJob('Receiving Clerk');
+  const { app: recent } = await hire('unused', { cand: d, direct: true, job: job3, joinedDaysAgo: 35 });
+  await writtenTerms(true);
+  const nRecent = (await closing({ action: 'invoice', application_id: recent })).number;   // no earlier invoice yet, so no rehire fee is needed
+  await writtenTerms(false);
+  const job4 = await secondJob('Stock Auditor');
+  const { app: first } = await hire('unused', { cand: d, direct: true, job: job4, joinedDaysAgo: 85 });
+  const r = await closing({ action: 'invoice', application_id: first });
+  assert.equal(r.created, true, 'an earlier hire is never treated as a rehire of a later one');
+  assert.equal(await sendDraft(r.number), 'sent');
+  // The later one is now a rehire of the earlier hire; under terms without a rehire fee it can no longer be sent.
+  assert.match(await failure(sendDraft(nRecent)) ?? '', /rehire after invoice .*do not allow a rehire fee/);
+});

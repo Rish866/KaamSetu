@@ -126,15 +126,20 @@ begin
     elsif nullif(btrim(coalesce(t.note, '')), '') is null then b := array_append(b, 'Record where the employer agreed the terms in writing'::text);
     end if;
   end if;
-  -- The same person at the same company again: the same hire if the 30-day windows overlap; otherwise a rehire, billable
-  -- only if this vacancy's written terms allow a rehire fee. Its own joining and day 30 are checked above.
-  select * into prior from private.ops_invoices where candidate_id = a.candidate_id and company_id = comp and status <> 'void'
-    and application_id is distinct from a.id order by joining_date desc limit 1;
-  if prior.id is not null then
-    if joined.id is null or joined.occurred_on < prior.joining_date + 30 then
+  -- The same person at the same company again. Compared with every other live draft in either order: joining dates less
+  -- than 30 days apart mean the same hire. Only EARLIER hires make this one a rehire, billable only if this vacancy's
+  -- written terms allow a rehire fee; a later rehire never changes whether an earlier draft is eligible.
+  if joined.id is not null then
+    select * into prior from private.ops_invoices where candidate_id = a.candidate_id and company_id = comp and status <> 'void'
+      and application_id is distinct from a.id and abs(joining_date - joined.occurred_on) < 30 order by joining_date limit 1;
+    if prior.id is not null then
       b := array_append(b, ('Same hire as invoice ' || prior.number || ' (joined ' || to_char(prior.joining_date, 'DD Mon YYYY') || '): one draft per hire')::text);
-    elsif t.email is not null and not t.rehire_fee then
-      b := array_append(b, ('This is a rehire after invoice ' || prior.number || ', and the written terms for ' || v_email || ' do not allow a rehire fee')::text);
+    else
+      select * into prior from private.ops_invoices where candidate_id = a.candidate_id and company_id = comp and status <> 'void'
+        and application_id is distinct from a.id and joining_date < joined.occurred_on order by joining_date desc limit 1;
+      if prior.id is not null and t.email is not null and not t.rehire_fee then
+        b := array_append(b, ('This is a rehire after invoice ' || prior.number || ', and the written terms for ' || v_email || ' do not allow a rehire fee')::text);
+      end if;
     end if;
   end if;
   return b;

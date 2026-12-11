@@ -34,9 +34,10 @@ Live invoicing is on hold.
 - A placement is billed only through the exact KaamSetu application it is linked to. With one possible application it
   is linked automatically; with several (for example two vacancies at the same company) the founder chooses with
   **Which application? → This one**. Founder-entered stages alone never produce an invoice.
-- The same person at the same company again is the **same hire** when the joining dates fall within 30 days of the
-  earlier invoiced joining (no second draft). Later, it is a **rehire**: billed only when that vacancy's written terms
-  say a fee is charged again ("rehire fee" in the terms form), and only after its own joining and day 30 are verified.
+- The same person at the same company again is the **same hire** when the two joining dates are less than 30 days
+  apart, whichever was invoiced first (no second draft). Otherwise only an **earlier** hire makes it a **rehire**:
+  billed only when that vacancy's written terms say a fee is charged again ("rehire fee" in the terms form), and only
+  after its own joining and day 30 are verified. A later rehire never affects an earlier draft.
 - Joining and day 30 qualify only when the other side confirmed them or KaamSetu recorded a decision with a reason.
   Confirmation by 7 days of silence does not count.
 - Terms come from the contact who listed that vacancy; the terms used are saved on the draft.

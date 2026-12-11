@@ -63,6 +63,15 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
     - Sending is refused after the written-terms note is cleared and after the company is suspended, allowed after restore, and void is always possible.
   - **Staging passed on `3be78a6`:** [CI 48725839061](https://github.com/Rish866/KaamSetu/actions/runs/48725839061), all 7 jobs green. The real-Postgres job ran all 12 closing tests, including the 4 new ones. The live-stack Admin closing spec passed (44 live specs). Locally: lint 0 problems, typecheck, unit 41, workers 10, db 200, web build, browser 66.
   - **Dry-run not started yet:** the earlier read-only dry-run [48665116722](https://github.com/Rish866/KaamSetu/actions/runs/48665116722) (on `5c9ae01`) has been `queued` with zero jobs since 10 Dec 22:42 UTC. Cancel and force-cancel both return HTTP 409. Two Background-workers runs from 24 Nov are stuck the same way, and later runs were not blocked by them. A new dry-run waits until GitHub shows the old run as terminal, or until the owner decides otherwise.
+- **Third billing review, 11 Dec 2026:**
+  - Gap: the rehire check compared a hire with the latest other draft for the same candidate and company. Once a later rehire draft existed, the earlier valid draft became "the same hire" and could no longer be marked sent. Fixed in `invoice_blockers`:
+    - The same-hire check compares with every other live draft in either order: joining dates less than 30 days apart mean the same hire.
+    - Only earlier drafts make a hire a rehire, and only then do the rehire terms apply.
+  - Regressions (14 tests in `tests/db/closing.test.mjs`):
+    - An original draft and an eligible later rehire draft are both marked sent.
+    - Overlap is refused in reverse order: an application joining 15 days before an invoiced one is the same hire.
+    - A hire invoiced after a later one is never treated as its rehire. The later one then becomes a rehire, and under terms without a rehire fee it can no longer be sent.
+    - Both new tests fail against the previous migration and pass with the fix.
 - Not done: production dry-run and apply (owner approvals), CA-approved invoice format, real invoicing (on hold).
 
 ## Phase C — content and candidate acquisition (Kiro, started 10 Dec 2026 IST; staging only)
