@@ -485,7 +485,12 @@ for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop'
       const mine = card(page, email, 'Open Review');
       await expect(mine.getByText(`Picker ${vp.name} opening in Pune`, { exact: false })).toBeVisible({ timeout: 20_000 });
       await page.waitForLoadState('networkidle');
+      console.log(JSON.stringify({ diag: vp.name, card: (await mine.innerText()).slice(0, 300) }));
       await mine.getByRole('button', { name: 'Open Review', exact: true }).click();
+    }
+    if (!page.url().includes(`focus=${draft!}`)) {
+      const q = await db.query(`select n.key, n.owner, n.title, n.ref from private.ops_needs_items() n order by n.key`);
+      console.log(JSON.stringify({ diag: vp.name, url: page.url(), draft: draft!, items: q.rows.map((x: { key: string; owner: string; title: string }) => `${x.owner} ${x.key} ${x.title.slice(0, 60)}`) }));
     }
     await expect(page).toHaveURL(new RegExp(`section=review&focus=${draft!}`));
     const firstDraft = page.getByText(/^To: /).first();
