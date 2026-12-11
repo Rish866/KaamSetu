@@ -456,8 +456,6 @@ for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop'
   test(`digest → Needs action → exact record on ${vp.name}`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
     const page = await ctx.newPage();
-    const navs: string[] = [];
-    page.on('framenavigated', (f) => { if (f === page.mainFrame()) navs.push(`${Date.now() % 100000} ${f.url().replace(env.base, '')}`); });
     const email = `digest-${vp.name}-${run}@ops-example.test`;
     const admin = (await db.query('select id, account_kind from public.profiles where email = $1', [env.adminEmail])).rows[0];
     const c = await db.connect();
@@ -470,6 +468,8 @@ for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop'
       await c.query('commit');
     } finally { c.release(); }
     await db.query('select public.ops_tick()');
+    // Earlier specs ran the real ops worker, which may already have sent today's digest: start from a clean slate.
+    await db.query(`delete from public.notifications where recipient_id = $1 and kind = 'ops.needs_action'`, [admin.id]);
     await db.query('delete from private.ops_needs_digest where day = private.ops_today()');
     const before = (await db.query('select count(*)::int n from private.email_outbox')).rows[0].n;
     const r = (await db.query('select public.ops_routine_run() r')).rows[0].r;
@@ -487,12 +487,7 @@ for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop'
       const mine = card(page, email, 'Open Review');
       await expect(mine.getByText(`Picker ${vp.name} opening in Pune`, { exact: false })).toBeVisible({ timeout: 20_000 });
       await page.waitForLoadState('networkidle');
-      console.log(JSON.stringify({ diag: vp.name, card: (await mine.innerText()).slice(0, 300) }));
       await mine.getByRole('button', { name: 'Open Review', exact: true }).click();
-    }
-    if (!page.url().includes(`focus=${draft!}`)) {
-      const q = await db.query(`select n.key, n.owner, n.title, n.ref from private.ops_needs_items() n order by n.key`);
-      console.log(JSON.stringify({ diag: vp.name, navs, url: page.url(), draft: draft!, items: q.rows.map((x: { key: string; owner: string; title: string }) => `${x.owner} ${x.key} ${x.title.slice(0, 60)}`) }));
     }
     await expect(page).toHaveURL(new RegExp(`section=review&focus=${draft!}`));
     const firstDraft = page.getByText(/^To: /).first();
