@@ -2,7 +2,7 @@
 
 ## Current shared status 9 December 2026 IST
 
-**Current phase:** Making the founder's daily workflow easier to verify and operate, staging only. Everything through PR #61 is live (`cbd3e5e`). Real outreach, live invoicing, the real-employer pilot and store publication are on hold. Zoho outreach and social posting stay manual.
+**Current phase:** Founder daily workflow. Everything through PR #62 is live (`b5c368b`). The owned-mailbox live reply check is on hold until the owner approves it. Real outreach, live invoicing, the real-employer pilot and store publication are on hold. Zoho outreach and social posting stay manual.
 
 ## Phase C production handoff 11 December 2026 IST
 
@@ -46,7 +46,12 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
 - Local results: lint 0, typecheck, unit 44, workers 10, db 218, rehearsal 36 checks, web build, browser 66.
 - **Staging passed on `04df29f`:** [CI 48845618968](https://github.com/Rish866/KaamSetu/actions/runs/48845618968), all 7 jobs green on the first attempt. The live stack ran `send tools on the approved draft` on mobile and desktop (2.9 s each) and the digest specs; 49 live specs passed. No failures in this slice.
 - A second production run on `cbd3e5e`, [48845292553](https://github.com/Rish866/KaamSetu/actions/runs/48845292553) (18:15 UTC), logged the same zeros: feeds due 0, Needs action 0 and 0, consent reminders 0, `mail_watching=0`, `mail_sending_disabled=1`, no digest.
-- **Remaining:** the owner-approved live reply check (`docs/LIVE_REPLY_CHECK.md`); read-only dry-run → apply → merge for this PR (no migration, so only merge and the Pages deploy are needed); the next daily scans will show `sourcing_feeds_scanned`.
+- **Released (verified in production, 12 Dec 2026 01:30 IST):**
+  - Merged on owner approval at `b5c368b`, after all 8 checks were green on `32ba3d0`. No database migration, so no production database run was needed.
+  - [Pages 48863152056](https://github.com/Rish866/KaamSetu/actions/runs/48863152056): build, deploy and verify passed.
+  - Live checks: `https://www.getkaamsetu.in/version.json` returned `b5c368b33d032966f2a88436a4f05ee63929086f`. `/`, `/admin/operations`, `?section=review` and `?section=needs` returned HTTPS 200. The served `operations-*.js` bundle contains the new "Open in email app" control.
+  - This is a public deployment check. The signed-in send tools were tested in staging only.
+- **Remaining:** the owned-mailbox live reply check (`docs/LIVE_REPLY_CHECK.md`), on hold until the owner approves it. The next daily feed scans should show `sourcing_feeds_scanned` in the worker logs.
 
 ## Automation proof and direct record links (Kiro, started 11 Dec 2026 16:15 IST; staging only)
 
