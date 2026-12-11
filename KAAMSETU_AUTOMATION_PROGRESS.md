@@ -37,7 +37,7 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
 - **Fresh vacancy import:** unchanged. Verified on 10 Dec, 107 regional openings seen across the 10 feeds. No feed was due in this window; the next daily scans are due around 10 Dec 15:15 UTC + 24 h.
 - **CRM reply capture: still unverified.** No reply event has been recorded, because no contact has been marked as sent.
 
-### PR #PR_F — Needs action
+### [PR #60](https://github.com/Rish866/KaamSetu/pull/60) — Needs action
 - Migration `202612180001_needs_action.sql`: `private.ops_needs_items()` derives items live from feeds, mail sync, the review and send queues, failed tasks, CRM replies, listings, placements, verified invitations, hiring milestones and invoices. One item per record key; the earliest due date wins on a duplicate.
 - Admin view `ops_needs_action()` orders items: pause first, then overdue, then founder-owned, then due date. Each item links to `/admin/operations?section=…`.
 - Worker `ops_routine_run()` (service only, in the ops task) sends a once-only candidate consent reminder after 3 days and a once-per-IST-day admin notification when founder items exist. It does nothing while paused.
