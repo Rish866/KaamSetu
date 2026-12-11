@@ -409,3 +409,34 @@ test('content: render with the real worker, approve, record the post, then a tra
   await page.reload(); await btn(page, 'Content').click();
   await expect(card(page, `code ${camp.code}`, 'Caption and tracked link').getByText('Job closed', { exact: true })).toBeVisible();
 });
+
+// Needs action: one queue in Admin; the button opens the section that resolves it; resolving clears it.
+test('needs action: an introduction draft appears, Open Review resolves it, and it leaves the queue', async ({ page }) => {
+  const email = `needs-${run}@ops-example.test`;
+  const admin = (await db.query('select id from public.profiles where email = $1', [env.adminEmail])).rows[0].id;
+  const c = await db.connect();
+  let draft: string;
+  try {
+    await c.query('begin'); await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [admin]);
+    await c.query('select public.ops_action($1::jsonb)', [JSON.stringify({ action: 'lead', email, company: `QA Needs Co ${run}`, role: 'Loader', location: 'Thane',
+      source: 'https://ops-example.test/careers', observed: (await c.query('select private.ops_today()::text d')).rows[0].d })]);
+    draft = (await c.query('select public.ops_action($1::jsonb) r', [JSON.stringify({ action: 'outreach', email })])).rows[0].r;
+    await c.query('commit');
+  } finally { c.release(); }
+  await db.query('select public.ops_tick()');
+  await signIn(page, 'admin', { email: env.adminEmail }, env.adminPassword); await expectPortal(page, 'admin');
+  await page.goto(`${env.base}/admin/operations`);
+  await expect(page.getByText('Needs action', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+  const item = card(page, `Loader opening in Thane`, 'Open Review');
+  await expect(item.getByText('Owner: You', { exact: false })).toBeVisible();
+  await item.getByRole('button', { name: 'Open Review', exact: true }).click();
+  await card(page, `To: ${email}`, 'Approve').getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.getByText('Approved.')).toBeVisible();
+  await btn(page, 'Needs action').click();
+  await expect(page.getByText(/Send from Zoho, then Mark as sent: .*Loader opening in Thane/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/^Approve introduction: .*Loader opening in Thane/)).toHaveCount(0);
+  // Deep link to a section.
+  await page.goto(`${env.base}/admin/operations?section=listings`);
+  await expect(page.getByText('Waiting for employer', { exact: true })).toBeVisible({ timeout: 20_000 });
+  expect(draft!).toBeTruthy();
+});
