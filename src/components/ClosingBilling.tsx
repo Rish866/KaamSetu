@@ -18,10 +18,10 @@ type Step = { at: string; what: string; detail: string | null };
 const views = [{ id: 'ready', label: 'Ready to invoice' }, { id: 'open', label: 'In progress' }, { id: 'all', label: 'All hires' }];
 const inr = (n: number | null | undefined) => (n == null ? '—' : `₹${n.toLocaleString('en-IN')}`);
 
-export function ClosingBilling() {
+export function ClosingBilling({ focus }: { focus?: string } = {}) {
   const st = useLoad(async () => unwrap(await supabase.rpc('ops_closing_state')) as unknown as { today: string; hires: Hire[] }, []);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
-  const [view, setView] = useState('ready');
+  const [view, setView] = useState(focus ? 'all' : 'ready');
   const hires = st.data?.hires ?? [];
   const shown = hires.filter((h) => view === 'all' || (view === 'ready' ? h.blockers.length === 0 && !h.invoice : h.blockers.length > 0 && !['withdrawn', 'rejected'].includes(h.stage)));
   async function invoice(h: Hire) {
@@ -42,14 +42,14 @@ export function ClosingBilling() {
       <Text style={styles.muted}>An invoice draft needs: an accepted offer with the annual CTC, joining and day 30 confirmed by the other side or by a recorded KaamSetu decision (confirmation by 7 days of silence does not count), no early exit, and fee terms saved for the employer with where they were agreed in writing. The proposed fee is 8.33% of annual CTC after 30 active days, but only the written terms of the employer are used (and the CA-approved format before sending).</Text>
       <Chips options={views} selected={[view]} onToggle={setView} />
       {shown.length === 0 && <Card><Text style={styles.muted}>Nothing here.</Text></Card>}
-      {shown.map((h) => <HireCard key={h.application_id} h={h} onInvoice={() => invoice(h)} onDecide={async (id, reason) => {
+      {shown.slice().sort((a, b) => Number(b.application_id === focus) - Number(a.application_id === focus)).map((h) => <HireCard key={h.application_id} h={h} focused={h.application_id === focus} onInvoice={() => invoice(h)} onDecide={async (id, reason) => {
         const { error } = await supabase.rpc('ops_closing_action', { p: { action: 'decide', milestone_id: id, reason } });
         setMsg(error ? { tone: 'error', text: friendlyError(error) } : { tone: 'success', text: 'Decision recorded.' }); await st.reload(); }} />)}
     </StateView>
   </>;
 }
 
-function HireCard({ h, onInvoice, onDecide }: { h: Hire; onInvoice: () => void; onDecide: (id: string, reason: string) => Promise<void> }) {
+function HireCard({ h, onInvoice, onDecide, focused }: { h: Hire; onInvoice: () => void; onDecide: (id: string, reason: string) => Promise<void>; focused?: boolean }) {
   const [steps, setSteps] = useState<Step[] | null>(null); const [reason, setReason] = useState('');
   const undecided = [h.joined_status && (h.joined_status === 'pending' || h.joined_via === 'auto') ? { id: h.joined_id!, label: 'joining' } : null,
     h.day30_status && (h.day30_status === 'pending' || h.day30_via === 'auto') ? { id: h.day30_id!, label: 'day 30' } : null].filter(Boolean) as { id: string; label: string }[];
@@ -58,7 +58,7 @@ function HireCard({ h, onInvoice, onDecide }: { h: Hire; onInvoice: () => void; 
     const { data } = await supabase.rpc('ops_hire_timeline', { p_application: h.application_id });
     setSteps((data ?? []) as unknown as Step[]);
   }
-  return <Card style={{ gap: 6 }}>
+  return <Card style={[{ gap: 6 }, focused && { borderColor: colors.saffron, borderWidth: 2 }]}>
     <View style={styles.row}><Pill tone={h.invoice ? 'teal' : h.blockers.length === 0 ? 'saffron' : ['withdrawn', 'rejected'].includes(h.stage) ? 'coral' : 'neutral'}>{h.invoice ? `Invoice ${h.invoice.status}` : h.blockers.length === 0 ? 'Ready' : labelize(h.stage)}</Pill>
       <Text style={styles.title}>{h.candidate} · {h.job}</Text><Text style={styles.muted}>{h.company} · via {h.via}</Text></View>
     <Text style={styles.muted}>CTC {inr(h.ctc_annual)} · joined {h.joined_on ?? '—'} ({h.joined_status ?? 'not recorded'}{h.joined_via ? ` via ${h.joined_via}` : ''}) · day 30 {h.day30_status ?? 'not recorded'}{h.day30_via ? ` via ${h.day30_via}` : ''} · terms {h.terms ? `${h.terms.fee_percent}%, pay in ${h.terms.payment_days} days${h.terms.written ? '' : ', not in writing'}` : 'not saved'}</Text>

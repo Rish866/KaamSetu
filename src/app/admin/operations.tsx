@@ -36,7 +36,8 @@ const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String
 export default function OperationsScreen() {
   const ops = useLoad(async () => unwrap(await supabase.rpc('ops_state')) as unknown as State, []);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
-  const { section: linked } = useLocalSearchParams<{ section?: string }>();
+  const { section: linked, focus: focusParam } = useLocalSearchParams<{ section?: string; focus?: string }>();
+  const focus = typeof focusParam === 'string' ? focusParam : undefined;
   const [section, setSection] = useState(typeof linked === 'string' && linked ? linked : 'needs');
   const [seenLink, setSeenLink] = useState(linked);
   if (linked !== seenLink) { setSeenLink(linked); if (typeof linked === 'string' && linked) setSection(linked); }
@@ -69,14 +70,14 @@ export default function OperationsScreen() {
         </View>
         <Chips options={[['needs', 'Needs action'], ['review', 'Review'], ['sourcing', 'Sourcing'], ['leads', 'Leads'], ['email', 'Email & CRM'], ['listings', 'Listings'], ['content', 'Content'], ['invitations', 'Invitations'], ['billing', 'Closing & billing'], ['closing', 'Candidates & closing'], ['new', 'New work'], ['records', 'Costs & activity']].map(([id, label]) => ({ id, label }))} selected={[section]} onToggle={setSection} />
         {section === 'needs' && <NeedsAction onOpen={setSection} />}
-        {section === 'review' && <Review tasks={s.tasks} paused={s.paused} act={act} onError={(text) => setMsg({ tone: 'error', text })} />}
+        {section === 'review' && <Review tasks={s.tasks} paused={s.paused} act={act} focus={focus} onError={(text) => setMsg({ tone: 'error', text })} />}
         {section === 'leads' && <Leads leads={s.leads} today={s.today} act={act} />}
         {section === 'sourcing' && <EmployerSourcing today={s.today} paused={s.paused} onDraftPrepared={ops.reload} />}
         {section === 'email' && <EmployerComms leads={s.leads} onChanged={ops.reload} />}
-        {section === 'listings' && <EmployerListings />}
+        {section === 'listings' && <EmployerListings focus={focus} />}
         {section === 'content' && <JobContent />}
         {section === 'invitations' && <InvitationsCrm />}
-        {section === 'billing' && <ClosingBilling />}
+        {section === 'billing' && <ClosingBilling focus={focus} />}
         {section === 'closing' && <Placements leads={s.leads} />}
         {section === 'new' && <NewWork agents={s.agents} today={s.today} act={act} />}
         {section === 'records' && <Records state={s} act={act} />}
@@ -87,9 +88,10 @@ export default function OperationsScreen() {
 
 type Act = (body: Record<string, unknown>, ok: string) => Promise<boolean>;
 
-function Review({ tasks, paused, act, onError }: { tasks: Task[]; paused: boolean; act: Act; onError: (t: string) => void }) {
-  const review = tasks.filter((t) => t.state === 'review'); const ready = tasks.filter((t) => t.state === 'ready'); const failed = tasks.filter((t) => t.state === 'failed');
-  const approved = tasks.filter((t) => t.state === 'approved' && t.kind === 'outreach').slice(0, 10);
+function Review({ tasks, paused, act, onError, focus }: { tasks: Task[]; paused: boolean; act: Act; onError: (t: string) => void; focus?: string }) {
+  const first = (list: Task[]) => (focus ? [...list.filter((t) => t.id === focus), ...list.filter((t) => t.id !== focus)] : list);
+  const review = first(tasks.filter((t) => t.state === 'review')); const ready = tasks.filter((t) => t.state === 'ready'); const failed = tasks.filter((t) => t.state === 'failed');
+  const approved = first(tasks.filter((t) => t.state === 'approved' && t.kind === 'outreach')).slice(0, 10);
   const [notes, setNotes] = useState<Record<string, string>>({});
   async function open(path: string) {
     const { data, error } = await supabase.storage.from('ops-media').createSignedUrl(path, 300);
@@ -99,7 +101,7 @@ function Review({ tasks, paused, act, onError }: { tasks: Task[]; paused: boolea
   return <>
     <SectionHead title="Waiting for your review" sub={paused ? 'Resume operations to approve or withhold.' : 'Approve to keep a draft or video, withhold to drop it.'} />
     {review.length === 0 && <Card><Text style={styles.muted}>Nothing to review.</Text></Card>}
-    {review.map((t) => <Card key={t.id} style={{ gap: 8 }}>
+    {review.map((t) => <Card key={t.id} style={[{ gap: 8 }, t.id === focus && styles.focused]}>
       <Row><Pill>{labelize(t.kind)}</Pill><Text style={styles.muted}>{timeAgo(t.created_at)}</Text></Row>
       {t.kind === 'outreach' && <Draft r={t.result} />}
       {t.kind === 'video' && <>
@@ -112,7 +114,7 @@ function Review({ tasks, paused, act, onError }: { tasks: Task[]; paused: boolea
         <PrimaryButton label="Withhold" variant="secondary" disabled={paused} onPress={() => act({ action: 'review', id: t.id, state: 'withheld' }, 'Withheld.')} /></Row>
     </Card>)}
     {approved.length > 0 && <><SectionHead title="Approved drafts" sub="Copy each draft into your Zoho Mail, send it yourself, then press Mark as sent. That starts reply tracking and schedules the follow-up." />
-      {approved.map((t) => <Card key={t.id} style={{ gap: 8 }}><Draft r={t.result} />
+      {approved.map((t) => <Card key={t.id} style={[{ gap: 8 }, t.id === focus && styles.focused]}><Draft r={t.result} />
         <PrimaryButton label="Mark as sent (I sent it myself)" variant="secondary" icon="checkmark-done" disabled={paused} onPress={() => act({ action: 'mark-sent', id: t.id }, 'Marked as sent. Follow-up is scheduled.')} /></Card>)}</>}
     <SectionHead title="Agent packets" sub="Run the packet in Codex with the named skill, then record what was done." />
     {ready.length === 0 && <Card><Text style={styles.muted}>No packets waiting.</Text></Card>}
@@ -200,7 +202,7 @@ function Records({ state, act }: { state: State; act: Act }) {
   </>;
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create({ focused: { borderColor: colors.saffron, borderWidth: 2 },
   metrics: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' }, title: { color: colors.ink, fontSize: 16, fontWeight: '900' },
   muted: { color: colors.inkSoft, fontSize: 14, lineHeight: 20 }, body: { color: colors.ink, fontSize: 15, lineHeight: 22 },
   link: { color: colors.teal, fontSize: 13, fontWeight: '700' }, rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
