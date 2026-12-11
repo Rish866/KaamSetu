@@ -55,6 +55,15 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
   7. Pause holds the routine; the consent reminder and the digest create no email outbox rows and are deduplicated; the links are correct; users cannot write or forge links.
 - Live-stack spec `digest → Needs action → exact record` on **mobile (390×844) and desktop (1366×900)**: the notification Open → Needs action → Open Review lands on `section=review&focus=<draft>` with that draft first, with no horizontal scrolling.
 - Local results: lint 0, typecheck, unit 41, workers 10, db 218 (including the rehearsal), web build, browser 66.
+- **Staging passed on `4d2d59a`:** [CI 48774845640](https://github.com/Rish866/KaamSetu/actions/runs/48774845640), all 7 jobs green. The real-Postgres job ran all 7 rehearsal steps; the live-stack job passed `digest → Needs action → exact record` on mobile and desktop (3.5 s each); 47 live specs passed.
+- **Failures and fixes along the way:**
+  - The first live run failed: opening an item pushed a second copy of the Operations screen, so the hidden old copy still showed the resolved item. Opening now updates the current screen's parameters instead.
+  - The digest spec then opened the wrong record. An earlier spec runs the real ops worker, which had already sent that day's digest when only one item existed, and the test tapped that older notification. Diagnostics (navigation log) confirmed the app followed the link correctly; the spec now clears earlier digests first. Diagnostics removed.
+  - Known limitation: a one-item digest links to that record; if the item is resolved before it is opened, the section simply opens without it.
+- **Founder daily steps after this PR:**
+  - *Automatic today:* feed scans and retries; draft preparation; follow-up drafting and stopping on reply, bounce or opt-out; Zoho inbox sync (once a contact is marked as sent); invitation reminders and overdue notices; the candidate consent reminder; the auto-confirm notices; Needs action derivation; one in-app digest a day with a link.
+  - *Still a click by design:* approving drafts; sending each approved draft from Zoho, then Mark as sent; employer permission (authority check and publish); sharing consented candidate details; KaamSetu decisions on silence-confirmed or disputed hiring records; preparing invoice drafts; approving and posting videos.
+  - *Blocked on live evidence:* real Zoho reply capture (needs a real email marked as sent), live Needs action items and digests (production items and the digest were 0 on the first run), and real-employer flows (pilot on hold).
 
 ## Founder Needs action queue (Kiro, started 11 Dec 2026 12:55 IST; staging only)
 
