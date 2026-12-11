@@ -37,7 +37,7 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
   - `invitations_reminded=0`, `invitations_overdue=0`
 - Observed: the worker ran on the new build, the inbox check worked and sending stayed disabled. With zero watched contacts, **live CRM reply capture is unverified**. Live digest delivery is also unproven: no founder items, so no digest.
 
-### PR #PR_H — send from the exact record
+### [PR #62](https://github.com/Rish866/KaamSetu/pull/62) — send from the exact record
 - **Bottleneck:** after Needs action opens the approved draft, the founder had to select and copy To, Subject and Body separately into Zoho (three copy-pastes, hard on a phone).
 - **Change:** each approved draft now has **Open in email app**, which opens a `mailto:` link with To, Subject and Body filled in (set Zoho Mail as the default mail app), and **Copy draft**, which copies all three on web. **Mark as sent** stays next to them. The flow drops from three copy-pastes to one tap before Send.
 - KaamSetu still sends nothing. The link accepts exactly one plain address (no extra recipients or headers), the opt-out line is kept, it appears only on approved drafts, and a contact who opts out or bounces has their approved drafts withheld before this point.
