@@ -44,6 +44,9 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
 - `npm run test:rehearsal` runs the no-send rehearsal on demand. `docs/LIVE_REPLY_CHECK.md` describes the smallest controlled live test (owner-controlled mailboxes only) and the exact evidence it produces. **Not run; it needs the owner's approval.**
 - Tests: `tests/unit/draft-mail.test.ts` (3: encoding, refusal of extra recipients or headers, copy). A live-stack spec, `send tools on the approved draft`, runs on mobile and desktop: the focused draft opens one `mailto:` with the exact To, Subject and Body, Copy draft puts all three on the clipboard, nothing is recorded as sent until Mark as sent, then one `sent` event is recorded, with no horizontal scrolling.
 - Local results: lint 0, typecheck, unit 44, workers 10, db 218, rehearsal 36 checks, web build, browser 66.
+- **Staging passed on `04df29f`:** [CI 48845618968](https://github.com/Rish866/KaamSetu/actions/runs/48845618968), all 7 jobs green on the first attempt. The live stack ran `send tools on the approved draft` on mobile and desktop (2.9 s each) and the digest specs; 49 live specs passed. No failures in this slice.
+- A second production run on `cbd3e5e`, [48845292553](https://github.com/Rish866/KaamSetu/actions/runs/48845292553) (18:15 UTC), logged the same zeros: feeds due 0, Needs action 0 and 0, consent reminders 0, `mail_watching=0`, `mail_sending_disabled=1`, no digest.
+- **Remaining:** the owner-approved live reply check (`docs/LIVE_REPLY_CHECK.md`); read-only dry-run → apply → merge for this PR (no migration, so only merge and the Pages deploy are needed); the next daily scans will show `sourcing_feeds_scanned`.
 
 ## Automation proof and direct record links (Kiro, started 11 Dec 2026 16:15 IST; staging only)
 
