@@ -456,6 +456,8 @@ for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop'
   test(`digest → Needs action → exact record on ${vp.name}`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
     const page = await ctx.newPage();
+    const navs: string[] = [];
+    page.on('framenavigated', (f) => { if (f === page.mainFrame()) navs.push(`${Date.now() % 100000} ${f.url().replace(env.base, '')}`); });
     const email = `digest-${vp.name}-${run}@ops-example.test`;
     const admin = (await db.query('select id, account_kind from public.profiles where email = $1', [env.adminEmail])).rows[0];
     const c = await db.connect();
@@ -490,7 +492,7 @@ for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop'
     }
     if (!page.url().includes(`focus=${draft!}`)) {
       const q = await db.query(`select n.key, n.owner, n.title, n.ref from private.ops_needs_items() n order by n.key`);
-      console.log(JSON.stringify({ diag: vp.name, url: page.url(), draft: draft!, items: q.rows.map((x: { key: string; owner: string; title: string }) => `${x.owner} ${x.key} ${x.title.slice(0, 60)}`) }));
+      console.log(JSON.stringify({ diag: vp.name, navs, url: page.url(), draft: draft!, items: q.rows.map((x: { key: string; owner: string; title: string }) => `${x.owner} ${x.key} ${x.title.slice(0, 60)}`) }));
     }
     await expect(page).toHaveURL(new RegExp(`section=review&focus=${draft!}`));
     const firstDraft = page.getByText(/^To: /).first();
