@@ -2,7 +2,7 @@
 
 ## Current shared status 9 December 2026 IST
 
-**Current phase:** Proving the automation and lightening the founder's day, staging only. Phases B–D and the Needs action queue are live (`a5897bf`). Real outreach, live invoicing, the real-employer pilot and store publication are on hold. Social posting and Zoho outreach stay manual.
+**Current phase:** Making the founder's daily workflow easier to verify and operate, staging only. Everything through PR #61 is live (`cbd3e5e`). Real outreach, live invoicing, the real-employer pilot and store publication are on hold. Zoho outreach and social posting stay manual.
 
 ## Phase C production handoff 11 December 2026 IST
 
@@ -22,6 +22,31 @@
 | Founder scope | Play Store, App Store and the real-employer pilot are deferred. Fee and replacement terms are subject to written employer agreement. Use owned test accounts and staging fixtures for further proof. |
 
 Fetch GitHub before resuming in either tool. Update this file, phase PRs and evidence after meaningful progress. The older local Cloudflare Worker prototype and unpushed migration are superseded by the merged Supabase path. They remain in the original checkout and are not part of this handoff. The public repository holds project code and sanitized evidence. Keep private leads, adviser correspondence, CRM exports and credentials outside it.
+
+## Send from the record and the live-check plan (Kiro, started 11 Dec 2026 23:40 IST; staging only)
+
+### PR #61 release (verified in production, recorded by Codex on PR #61)
+- [Apply 48802065942](https://github.com/Rish866/KaamSetu/actions/runs/48802065942) on `ba42ef1`; the [read-only preflight 48799929050](https://github.com/Rish866/KaamSetu/actions/runs/48799929050) ran on `920ef47`, and the only intervening change was this file. The workflow verified the encrypted backup (one unexpired artifact with a SHA-256 digest), applied only `202612190001_digest_links.sql`, and the post-apply history shows `202612190001`. Catalog and anonymous API checks passed.
+- Merged at `cbd3e5e`. [Pages 48842325647](https://github.com/Rish866/KaamSetu/actions/runs/48842325647): `version.json` serves `cbd3e5e`; home, Admin Operations and the Listings deep link returned HTTPS 200.
+
+### Production worker on `cbd3e5e` (read-only, 11 Dec 2026 23:41 IST)
+- The only run on the new build so far is [48842627999](https://github.com/Rish866/KaamSetu/actions/runs/48842627999) (workflow_dispatch, the external 15-minute trigger, 18:01 UTC), green. Logged:
+  - `sourcing_feeds_due=0`
+  - `needs_action_items=0`, `needs_action_founder=0`, `consent_reminders=0`, no `needs_action_digest_sent`
+  - `mail_connected=1`, `mail_inbox_checked=1`, `mail_watching=0`, `mail_sending_disabled=1`, no `mail_sent`
+  - `invitations_reminded=0`, `invitations_overdue=0`
+- Observed: the worker ran on the new build, the inbox check worked and sending stayed disabled. With zero watched contacts, **live CRM reply capture is unverified**. Live digest delivery is also unproven: no founder items, so no digest.
+
+### [PR #62](https://github.com/Rish866/KaamSetu/pull/62) — send from the exact record
+- **Bottleneck:** after Needs action opens the approved draft, the founder had to select and copy To, Subject and Body separately into Zoho (three copy-pastes, hard on a phone).
+- **Change:** each approved draft now has **Open in email app**, which opens a `mailto:` link with To, Subject and Body filled in (set Zoho Mail as the default mail app), and **Copy draft**, which copies all three on web. **Mark as sent** stays next to them. The flow drops from three copy-pastes to one tap before Send.
+- KaamSetu still sends nothing. The link accepts exactly one plain address (no extra recipients or headers), the opt-out line is kept, it appears only on approved drafts, and a contact who opts out or bounces has their approved drafts withheld before this point.
+- `npm run test:rehearsal` runs the no-send rehearsal on demand. `docs/LIVE_REPLY_CHECK.md` describes the smallest controlled live test (owner-controlled mailboxes only) and the exact evidence it produces. **Not run; it needs the owner's approval.**
+- Tests: `tests/unit/draft-mail.test.ts` (3: encoding, refusal of extra recipients or headers, copy). A live-stack spec, `send tools on the approved draft`, runs on mobile and desktop: the focused draft opens one `mailto:` with the exact To, Subject and Body, Copy draft puts all three on the clipboard, nothing is recorded as sent until Mark as sent, then one `sent` event is recorded, with no horizontal scrolling.
+- Local results: lint 0, typecheck, unit 44, workers 10, db 218, rehearsal 36 checks, web build, browser 66.
+- **Staging passed on `04df29f`:** [CI 48845618968](https://github.com/Rish866/KaamSetu/actions/runs/48845618968), all 7 jobs green on the first attempt. The live stack ran `send tools on the approved draft` on mobile and desktop (2.9 s each) and the digest specs; 49 live specs passed. No failures in this slice.
+- A second production run on `cbd3e5e`, [48845292553](https://github.com/Rish866/KaamSetu/actions/runs/48845292553) (18:15 UTC), logged the same zeros: feeds due 0, Needs action 0 and 0, consent reminders 0, `mail_watching=0`, `mail_sending_disabled=1`, no digest.
+- **Remaining:** the owner-approved live reply check (`docs/LIVE_REPLY_CHECK.md`); read-only dry-run → apply → merge for this PR (no migration, so only merge and the Pages deploy are needed); the next daily scans will show `sourcing_feeds_scanned`.
 
 ## Automation proof and direct record links (Kiro, started 11 Dec 2026 16:15 IST; staging only)
 

@@ -497,3 +497,52 @@ for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop'
     await ctx.close();
   });
 }
+
+// Send from the exact record: Needs action → the approved draft first → Open in email app (prefilled mailto, nothing sent)
+// or Copy draft → Mark as sent. Mobile and desktop.
+for (const vp of [{ name: 'mobile', width: 390, height: 844 }, { name: 'desktop', width: 1366, height: 900 }]) {
+  test(`send tools on the approved draft (${vp.name})`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: env.base });
+    await ctx.addInitScript(() => { (window as unknown as { __opened: string[] }).__opened = [];
+      window.open = ((u?: string | URL) => { (window as unknown as { __opened: string[] }).__opened.push(String(u)); return null; }) as typeof window.open; });
+    const page = await ctx.newPage();
+    const email = `send-${vp.name}-${run}@ops-example.test`;
+    const admin = (await db.query('select id from public.profiles where email = $1', [env.adminEmail])).rows[0].id;
+    const c = await db.connect(); let draft: string;
+    try {
+      await c.query('begin'); await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [admin]);
+      await c.query('select public.ops_action($1::jsonb)', [JSON.stringify({ action: 'lead', email, company: `QA Send ${vp.name} ${run}`, role: `Packer ${vp.name}`, location: 'Thane',
+        source: 'https://ops-example.test/careers', observed: (await c.query('select private.ops_today()::text d')).rows[0].d })]);
+      draft = (await c.query('select public.ops_action($1::jsonb) r', [JSON.stringify({ action: 'outreach', email })])).rows[0].r;
+      await c.query('commit');
+    } finally { c.release(); }
+    await db.query('select public.ops_tick()');
+    const c2 = await db.connect();
+    try { await c2.query('begin'); await c2.query(`select set_config('request.jwt.claim.sub', $1, true)`, [admin]);
+      await c2.query('select public.ops_action($1::jsonb)', [JSON.stringify({ action: 'review', id: draft!, state: 'approved' })]); await c2.query('commit'); } finally { c2.release(); }
+    const result = (await db.query('select result from private.ops_tasks where id = $1', [draft!])).rows[0].result;
+
+    await signIn(page, 'admin', { email: env.adminEmail }, env.adminPassword); await expectPortal(page, 'admin');
+    await page.goto(`${env.base}/admin/operations?section=review&focus=${draft!}`);
+    const cardEl = card(page, `To: ${email}`, 'Open in email app');
+    await cardEl.getByRole('button', { name: 'Open in email app', exact: true }).click();
+    const opened = await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
+    expect(opened.length).toBe(1);
+    const u = new URL(opened[0]);
+    expect(u.protocol).toBe('mailto:'); expect(decodeURIComponent(u.pathname)).toBe(email);
+    expect(u.searchParams.get('subject')).toBe(result.subject);
+    expect(u.searchParams.get('body')).toBe(String(result.text).replace(/\n/g, '\r\n'));
+    await cardEl.getByRole('button', { name: 'Copy draft', exact: true }).click();
+    await expect(cardEl.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    expect(clip.startsWith(`To: ${email}\nSubject: ${result.subject}\n\n`)).toBe(true);
+    expect((await db.query('select state from private.ops_tasks where id = $1', [draft!])).rows[0].state).toBe('approved');
+    expect((await db.query('select count(*)::int n from private.ops_lead_events where email = $1 and kind = $2', [email, 'sent'])).rows[0].n).toBe(0);
+    await cardEl.getByRole('button', { name: 'Mark as sent (I sent it myself)', exact: true }).click();
+    await expect(page.getByText('Marked as sent. Follow-up is scheduled.')).toBeVisible();
+    expect((await db.query('select count(*)::int n from private.ops_lead_events where email = $1 and kind = $2', [email, 'sent'])).rows[0].n).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    await ctx.close();
+  });
+}
