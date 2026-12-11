@@ -19,11 +19,13 @@ and an **Open …** button for the section that resolves it (also linkable as `/
 | Candidate allowed sharing | A placement is consented | Show details to share |
 | Candidate has not answered | 7 days after asking (the worker already reminded once at day 3) | The candidate's answer, or Drop |
 | Employer response overdue | A verified invitation passed the employer's promised date | The employer moving the application on |
-| Disputed / confirmed only by silence | A hiring record needs a KaamSetu decision | Record KaamSetu decision |
+| Disputed milestone | A hiring record is disputed | Open Hiring disputes and resolve the selected milestone |
+| Confirmed only by silence | Joining or day 30 needs a KaamSetu decision | Record KaamSetu decision in Closing & billing |
 | Day 30 not recorded | A week after day 30 (owner: employer) | Reporting day 30 or an early exit |
 | Ready to prepare invoice draft | Nothing blocks billing and no draft exists | Prepare invoice draft |
 | Draft no longer eligible | Something changed after the draft was made | Fix the record or void |
 
 The ops worker (`ops_routine_run`, every 15 minutes) sends the one-time candidate reminder and, once per IST day when
-anything needs you, one notification "KaamSetu: N item(s) need your action" to admins. While operations are paused
-it does nothing. Logs show `needs_action_items`, `needs_action_founder`, `consent_reminders` and `needs_action_digest_sent`.
+anything needs you, one notification "KaamSetu: N item(s) need your action" to active admins. Both are in-app
+notifications. While operations are paused it does nothing. Logs show `needs_action_items`, `needs_action_founder`,
+`consent_reminders` and `needs_action_digest_sent`.

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { labelize } from '../lib/format';
 import { supabase } from '../lib/supabase';
@@ -9,14 +10,20 @@ import { Card, Metric, Pill, PrimaryButton } from './ui';
 // Admin → Business Operations → Needs action (migration 202612180001). One prioritised list, derived live from the
 // existing queues and CRM: exceptions and decisions only. Routine retries and reminders stay with the workers.
 // Resolving an item in its own section removes it here.
-type Item = { key: string; kind: string; title: string; detail: string | null; owner: string; due_at: string | null; overdue: boolean; section: string; link: string };
+type Item = { key: string; kind: string; title: string; detail: string | null; owner: string; due_at: string | null; overdue: boolean; section: string; ref: string | null };
 const filters = [{ id: 'founder', label: 'Mine' }, { id: 'waiting', label: 'Waiting on others' }, { id: 'all', label: 'All' }];
 const sectionLabel: Record<string, string> = { review: 'Review', sourcing: 'Sourcing', email: 'Email & CRM', listings: 'Listings', content: 'Content',
-  closing: 'Candidates & closing', invitations: 'Invitations', billing: 'Closing & billing' };
+  closing: 'Candidates & closing', invitations: 'Invitations', billing: 'Closing & billing', 'hiring-disputes': 'Hiring disputes' };
 const ownerText: Record<string, string> = { founder: 'You', employer: 'Employer', candidate: 'Candidate', worker: 'Worker' };
 
 export function NeedsAction({ onOpen }: { onOpen: (section: string) => void }) {
   const q = useLoad(async () => unwrap(await supabase.rpc('ops_needs_action')) as unknown as { today: string; items: Item[] }, []);
+  const reload = q.reload;
+  const hasFocused = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (hasFocused.current) void reload();
+    hasFocused.current = true;
+  }, [reload]));
   const [f, setF] = useState('founder');
   const items = q.data?.items ?? [];
   const shown = items.filter((i) => f === 'all' || (f === 'founder' ? i.owner === 'founder' : i.owner !== 'founder'));
@@ -34,7 +41,13 @@ export function NeedsAction({ onOpen }: { onOpen: (section: string) => void }) {
         <Text style={styles.title}>{i.title}</Text></View>
       {i.detail ? <Text style={styles.muted}>{i.detail}</Text> : null}
       <Text style={styles.muted}>Owner: {ownerText[i.owner] ?? i.owner}{i.due_at ? ` · due ${new Date(i.due_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} IST` : ''}</Text>
-      <PrimaryButton label={`Open ${sectionLabel[i.section] ?? i.section}`} variant="secondary" icon="arrow-forward" onPress={() => onOpen(i.section)} />
+      <PrimaryButton label={`Open ${sectionLabel[i.section] ?? i.section}`} variant="secondary" icon="arrow-forward" onPress={() => {
+        if (i.section === 'hiring-disputes' && i.ref) {
+          router.push({ pathname: '/admin', params: { tab: 'hiring', milestone: i.ref } });
+        } else {
+          onOpen(i.section);
+        }
+      }} />
     </Card>)}
     <PrimaryButton label={q.refreshing ? 'Refreshing…' : 'Refresh'} variant="ghost" icon="refresh" onPress={q.reload} />
   </StateView>;

@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import pg from 'pg';
-import { btn, card, configured, env, expectPortal, password, qaEmail, register, run, signIn } from './helpers';
+import { btn, card, configured, confirmDialog, env, expectPortal, password, qaEmail, register, run, signIn } from './helpers';
 
 test.skip(!configured || !env.dbUrl, 'local stack only (needs LIVE_DB_URL)');
 test.describe.configure({ mode: 'serial' });
@@ -279,7 +279,7 @@ test('verified invitation: the candidate sees the facts, accepts with contact sh
 });
 
 // Phase D: a hire at the onboarded employer reaches day 30 through the real functions; Admin prepares one invoice draft.
-test('closing: hire, verified joining and day 30 lead to one invoice draft from Admin, with the full history', async ({ browser }) => {
+test('closing: resolve a day 30 dispute from Needs action, then prepare one invoice draft', async ({ browser }) => {
   const who = async (email: string) => (await db.query('select id from public.profiles where email = $1', [email])).rows[0].id as string;
   const asUser = async (uid: string, sql: string, params: unknown[] = []) => {
     const c = await db.connect();
@@ -307,13 +307,23 @@ test('closing: hire, verified joining and day 30 lead to one invoice draft from 
   const joined = await asUser(owner, `select public.report_hiring_milestone($1, 'joined_day_1', current_date - 35) r`, [app]);
   await asUser(cand, 'select public.confirm_hiring_milestone($1) r', [joined]);
   const d30 = await asUser(owner, `select public.report_hiring_milestone($1, 'retained_day_30') r`, [app]);
-  await asUser(cand, 'select public.confirm_hiring_milestone($1) r', [d30]);
+  const disputeReason = 'QA: please review the day 30 attendance record.';
+  await asUser(cand, 'select public.dispute_hiring_milestone($1, $2) r', [d30, disputeReason]);
   await asUser(admin, 'select public.ops_placement_action($1::jsonb) r', [JSON.stringify({ action: 'terms', email: contact, fee_percent: 8.33, payment_days: 15,
     agreed_on: (await db.query(`select (current_date - 40)::text d`)).rows[0].d, note: 'QA: signed terms by email' })]);
 
   const adm = await (await browser.newContext()).newPage();
   await signIn(adm, 'admin', { email: env.adminEmail }, env.adminPassword); await expectPortal(adm, 'admin');
   await adm.getByRole('link', { name: /Business Operations/ }).first().click();
+  const dispute = card(adm, disputeReason, 'Open Hiring disputes');
+  await dispute.getByRole('button', { name: 'Open Hiring disputes', exact: true }).click();
+  await expect(adm).toHaveURL(new RegExp(`[?&]milestone=${d30}(?:&|$)`));
+  await card(adm, disputeReason, 'It happened').getByRole('button', { name: 'It happened', exact: true }).click();
+  await confirmDialog(adm, 'Save decision', 'Checked the attendance record and confirmed day 30.');
+  await expect(adm.getByText('Done. The action was recorded in the audit log.')).toBeVisible();
+  await adm.goBack();
+  await expect(adm.getByText('Needs action', { exact: true }).first()).toBeVisible();
+  await expect(dispute).toHaveCount(0);
   await btn(adm, 'Closing & billing').click();
   const row = card(adm, `QA Hire ${run}`, 'Prepare invoice draft');
   await expect(row.getByText(/CTC ₹3,00,000/)).toBeVisible({ timeout: 20_000 });

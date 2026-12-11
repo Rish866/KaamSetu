@@ -90,7 +90,8 @@ language sql stable security definer set search_path = '' as $$
     union all select 'milestone:' || m.id, 'hiring',
       case when m.status = 'disputed' then 'Disputed: ' else 'Confirmed only by silence: ' end || private.milestone_label(m.kind) || ' · ' || j.title,
       c.display_name || coalesce(' · ' || m.dispute_reason, ''), 'founder', coalesce(m.disputed_at, m.confirmed_at) + interval '3 days', m.status = 'disputed',
-      case when m.status = 'disputed' then 'billing' else 'billing' end, m.application_id::text
+      case when m.status = 'disputed' then 'hiring-disputes' else 'billing' end,
+      case when m.status = 'disputed' then m.id::text else m.application_id::text end
     from public.hiring_milestones m join public.applications a on a.id = m.application_id join public.jobs j on j.id = a.job_id
     join public.companies c on c.id = j.company_id
     where (m.status = 'disputed' or (m.status = 'confirmed' and m.confirmed_via = 'auto' and m.kind in ('joined_day_1', 'retained_day_30')))
@@ -123,7 +124,8 @@ create or replace function public.ops_needs_action() returns jsonb language plpg
 begin
   perform private.require_admin(array['admin']);
   return jsonb_build_object('today', private.ops_today(),
-    'items', coalesce((select jsonb_agg(to_jsonb(n) || jsonb_build_object('link', '/admin/operations?section=' || n.section)
+    'items', coalesce((select jsonb_agg(to_jsonb(n) || jsonb_build_object('link', case when n.section = 'hiring-disputes'
+        then '/admin?tab=hiring&milestone=' || n.ref else '/admin/operations?section=' || n.section end)
         order by (n.key = 'paused') desc, n.overdue desc, (n.owner = 'founder') desc, n.due_at nulls last, n.key) from private.ops_needs_items() n), '[]'));
 end $$;
 
@@ -139,7 +141,8 @@ begin
       and not exists (select 1 from private.ops_consent_reminders c where c.placement_id = x.id) for update of x skip locked loop
     insert into private.ops_consent_reminders (placement_id) values (r.id) on conflict do nothing;
     if found then
-      perform private.notify(r.candidate_id, 'placement.permission', 'An employer opening is waiting for your answer',
+      insert into public.notifications (recipient_id, kind, title, body)
+      values (r.candidate_id, 'placement.permission', 'An employer opening is waiting for your answer',
         'KaamSetu asked whether we may share your profile with an employer. Open Notifications to allow or decline.');
       n_rem := n_rem + 1;
     end if;
@@ -149,9 +152,11 @@ begin
     insert into private.ops_needs_digest (day, items) values (private.ops_today(), n_founder) on conflict (day) do nothing;
     if found then
       digest := true;
-      perform private.notify(ar.user_id, 'ops.needs_action', 'KaamSetu: ' || n_founder || ' item(s) need your action',
-        'Open Admin → Business Operations → Needs action.')
-      from (select distinct user_id from private.app_roles where role = 'admin') ar;
+      insert into public.notifications (recipient_id, kind, title, body)
+      select ar.user_id, 'ops.needs_action', 'KaamSetu: ' || n_founder || ' item(s) need your action',
+        'Open Admin → Business Operations → Needs action.'
+      from private.app_roles ar join public.profiles p on p.id = ar.user_id
+      where ar.role = 'admin' and p.status = 'active';
     end if;
   end if;
   return jsonb_build_object('consent_reminders', n_rem, 'needs_action', n_items, 'founder_items', n_founder, 'digest_sent', digest);

@@ -38,6 +38,9 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
 - **CRM reply capture: still unverified.** No reply event has been recorded, because no contact has been marked as sent.
 
 ### [PR #60](https://github.com/Rish866/KaamSetu/pull/60) — Needs action
+
+- Release review fixes: disputed milestones open the existing Hiring disputes resolver with the correct milestone first. Returning to Needs action refreshes the queue. Silence-confirmed milestones still link to Closing & billing.
+- New consent reminders and the founder digest write in-app notifications only. The database checks assert no email outbox entry for either. The staging browser journey resolves a dispute from Needs action and checks that the item clears.
 - Migration `202612180001_needs_action.sql`: `private.ops_needs_items()` derives items live from feeds, mail sync, the review and send queues, failed tasks, CRM replies, listings, placements, verified invitations, hiring milestones and invoices. One item per record key; the earliest due date wins on a duplicate.
 - Admin view `ops_needs_action()` orders items: pause first, then overdue, then founder-owned, then due date. Each item links to `/admin/operations?section=…`.
 - Worker `ops_routine_run()` (service only, in the ops task) sends a once-only candidate consent reminder after 3 days and a once-per-IST-day admin notification when founder items exist. It does nothing while paused.
