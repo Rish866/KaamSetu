@@ -72,6 +72,7 @@ Fetch GitHub before resuming in either tool. Update this file, phase PRs and evi
     - Overlap is refused in reverse order: an application joining 15 days before an invoiced one is the same hire.
     - A hire invoiced after a later one is never treated as its rehire. The later one then becomes a rehire, and under terms without a rehire fee it can no longer be sent.
     - Both new tests fail against the previous migration and pass with the fix.
+  - **Staging passed on `41fe5e5`:** [CI 48729620916](https://github.com/Rish866/KaamSetu/actions/runs/48729620916), all 7 jobs green. The real-Postgres job ran both new tests; 44 live specs passed. Locally: lint 0 problems, typecheck, unit 41, workers 10, db 202. The read-only dry-run result is recorded on PR #59.
 - Not done: production dry-run and apply (owner approvals), CA-approved invoice format, real invoicing (on hold).
 
 ## Phase C — content and candidate acquisition (Kiro, started 10 Dec 2026 IST; staging only)
