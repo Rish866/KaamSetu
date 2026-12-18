@@ -78,3 +78,21 @@ Safe next engineering task after this report: implement a configurable, unit-tes
 - `scripts/workers/sourcing.mjs` — current feed scanning and location filtering.
 - `.github/workflows/workers.yml` — scheduled worker execution path.
 - PR #67 — zero-budget upgrade plan and its CI run.
+
+
+## 7. Additional live production evidence collected after the first draft
+
+A successful Background workers run was inspected directly from GitHub Actions:
+
+- Run [50352851032](https://github.com/Rish866/KaamSetu/actions/runs/50352851032), started 2026-12-18 17:45 UTC, completed successfully on `main` at `67044b4`.
+- The worker authenticated to the configured Supabase project and read production schema version **`202612190001`**. This is the latest migration filename present on the inspected `main` tree at the time of this check.
+- The worker summary reported: `sourcing_feeds_due=0`, `mail_connected=1`, `mail_watching=0`, `mail_inbox_checked=1`, `mail_sending_disabled=1`, `ops_task_errors=0`, `needs_action_items=0`, `needs_action_founder=0`, and `scan_timeouts=0`.
+- The same log showed the Zoho refresh-token environment value was empty. Therefore this run does **not** prove an active Zoho mailbox connection or CRM reply capture, despite the worker summary's mail-connected flag. Automated sending remained disabled.
+- Because `sourcing_feeds_due=0`, this run proves the worker executed and read the production schema, but it does **not** prove that feeds were fetched or fresh vacancies imported during this run.
+- This run did not run `supabase migration list`, `scripts/preflight.sql` or the production schema drift check. It is not a substitute for the Production database workflow's `status` or `dry-run` action.
+
+**Updated status:** production worker access and schema version are now evidenced; production migration-history reconciliation, preflight and drift remain unverified. The next safe database check is the workflow's `status` action, followed by `dry-run` only if a migration comparison is required. Neither action applies migrations.
+
+## 8. Execution limitation
+
+The connected GitHub integration available to this assistant supports repository reads and file/PR operations, but does not expose the GitHub Actions `workflow_dispatch` operation. It therefore cannot start the Production database workflow itself. No workaround was attempted that would write to production or bypass the repository's audited workflow.
