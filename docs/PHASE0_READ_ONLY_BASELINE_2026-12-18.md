@@ -1,0 +1,80 @@
+# KaamSetu Phase 0 — read-only baseline
+
+**Checked:** 2026-12-18  
+**Scope:** public repository, GitHub Actions metadata, committed documentation and worker source.  
+**Not accessed:** Supabase production database, private Admin dashboard, Zoho mailbox, GitHub secrets or external account settings.  
+**Safety:** no production writes, migrations, secret changes, email sends, DNS changes or public posts were performed.
+
+## 1. Repository and release evidence
+
+| Check | Observation | Confidence |
+|---|---|---|
+| Default branch | `main` currently points to `67044b405ec11b63330a142df636d13db0e141a3`. | GitHub read |
+| Latest main commit | Merge of PR #63, whose first parent is `b5c368b33d032966f2a88436a4f05ee63929086f`. PR #63 records release evidence for PR #62; this is a documentation merge after the app release commit. | GitHub commit metadata |
+| Website release evidence | Automation handoff records Pages run 48863152056 serving `b5c368b` and returning HTTPS 200 for the checked routes on 2026-12-12. This pass did not independently fetch the live site's version endpoint. | Committed handoff; not re-probed |
+| Open product plan | PR #67 is open as a draft, based on `main`; no merge has occurred. | GitHub read |
+| PR #67 CI | Run 50353486934 was in progress at the time checked. Web build/browser/accessibility, rollback website package, Deno type check and secret scan had passed; lint/types/unit/database/RLS, local Supabase UI journeys and migration/real-Postgres rehearsal jobs were still running. | GitHub Actions read |
+
+Do not treat a CI pass as a production deployment or production database proof.
+
+## 2. Employer sourcing — code-level facts
+
+The current `scripts/workers/sourcing.mjs` implementation:
+
+- supports Greenhouse and Lever public career-board feeds;
+- filters job locations using a hard-coded Mumbai/MMR, Thane and Pune-area matcher;
+- limits feed responses to 3 MB, uses request deadlines, validates identifiers and rejects incomplete or duplicate snapshots;
+- scans Lever in pages of 100, up to 20 pages;
+- records source links and posting dates for openings that pass the location filter.
+
+**Implication:** this is a useful regional foundation, not nationwide coverage. The location policy and industry classification still need a separately tested implementation. A vacancy in a feed is not proof of an employer relationship or a verified hiring contact.
+
+The committed automation handoff records a starter set of 10 Greenhouse/Lever feeds and six added boards. It also explicitly says the private current feed results were not inspected in that audit. Therefore the number of currently fresh, active and actionable vacancies is **not verified here**.
+
+## 3. Worker and outreach evidence
+
+The committed handoff records production worker runs on 2026-12-11 where:
+
+- the worker executed on the then-current release;
+- `sourcing_feeds_due=0`, so those runs did not prove a fresh feed scan/import;
+- Zoho inbox connectivity/check was observed;
+- automated Zoho sending remained disabled;
+- `mail_watching=0`, so live CRM reply capture was not demonstrated.
+
+These are dated historical observations, not a claim about today's live worker state. A new read-only check of the latest scheduled run and current Sourcing dashboard is still required.
+
+**Outreach guardrail:** keep owner-reviewed, individual correspondence only. Do not enable automated Zoho sending, repurpose Resend for cold outreach, infer personal email addresses, buy contact lists or scrape gated job sites. Keep opt-outs and bounces suppressed.
+
+## 4. Legal, candidate privacy and billing gates
+
+The committed `docs/LAUNCH_READINESS.md` still marks lawyer approval of the privacy notice, terms and candidate/employer consent wording as a blocker. It also says fee activation needs CA/legal review, GST and invoice format, payment collection and written employer terms.
+
+The automation handoff says the live employer pilot, real outreach and invoicing remain on hold. Fees must stay off until those gates are closed. Candidate discovery opt-in and per-opening contact consent must remain intact.
+
+The legal sign-off state was not independently confirmed in this repository-only check. Treat it as **open until written evidence is recorded**.
+
+## 5. Production checks still required (owner-side, read-only)
+
+Complete these in the existing Admin / GitHub workflows. Do not paste credentials or service-role keys into chat.
+
+1. **Production database:** open the existing Production database workflow and inspect status, current schema version and applied migration history. Run the read-only dry-run/preflight only. Do not select Apply.
+2. **Latest worker run:** inspect the latest scheduled Background workers run and confirm whether sourcing feeds were due, scanned, imported, retried or skipped. A green run with zero feeds due is not proof of a fresh import.
+3. **Sourcing dashboard:** in Admin → Business Operations → Sourcing, inspect feed health, last scan time, fresh openings, stale/closed openings and errors. Record counts and timestamp, not candidate personal data.
+4. **Needs action:** in Admin → Business Operations → Needs action, inspect feed failures, stale openings, unanswered employer replies, consent decisions, failed tasks and hires ready for invoice. Record aggregate counts only.
+5. **Legal pack:** obtain the lawyer's written approval of the current legal pack and record the approved document version/date. Until then, no public recruitment expansion or fee activation.
+6. **Mailbox reply test:** keep the controlled owner-mailbox test on hold until the owner explicitly approves it. No send test is part of this baseline.
+
+## 6. Exit decision
+
+**Phase 0 is partially complete.** Repository and CI evidence has been reconciled enough to proceed with a non-production code-design task, but the production baseline is not signed off.
+
+Safe next engineering task after this report: implement a configurable, unit-tested sourcing geography policy on a separate feature branch, retaining the current MMR-first default and existing feed safety limits. Do not add a new ATS provider or change production schedules until the location-policy tests and source terms review are complete.
+
+## Evidence locations
+
+- `docs/AUDIT.md` — historical production audit, last updated 2026-12-01.
+- `docs/LAUNCH_READINESS.md` — launch, legal and fee gates.
+- `KAAMSETU_AUTOMATION_PROGRESS.md` — later December implementation and release handoff.
+- `scripts/workers/sourcing.mjs` — current feed scanning and location filtering.
+- `.github/workflows/workers.yml` — scheduled worker execution path.
+- PR #67 — zero-budget upgrade plan and its CI run.
