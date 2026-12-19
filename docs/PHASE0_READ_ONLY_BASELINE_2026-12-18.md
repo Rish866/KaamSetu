@@ -1,6 +1,7 @@
 # KaamSetu Phase 0 — read-only baseline
 
 **Checked:** 2026-12-18  
+**Updated:** 2026-12-19 (Production database `status` evidence, section 9)  
 **Scope:** public repository, GitHub Actions metadata, committed documentation and worker source.  
 **Not accessed:** Supabase production database, private Admin dashboard, Zoho mailbox, GitHub secrets or external account settings.  
 **Safety:** no production writes, migrations, secret changes, email sends, DNS changes or public posts were performed.
@@ -96,3 +97,34 @@ A successful Background workers run was inspected directly from GitHub Actions:
 ## 8. Execution limitation
 
 The connected GitHub integration available to this assistant supports repository reads and file/PR operations, but does not expose the GitHub Actions `workflow_dispatch` operation. It therefore cannot start the Production database workflow itself. No workaround was attempted that would write to production or bypass the repository's audited workflow.
+
+## 9. Production database status evidence (2026-12-19)
+
+The outstanding read-only check from section 5, item 1 was completed on 2026-12-19.
+The owner authorised running the Production database workflow with the `status`
+action only, on branch `main` at commit `67044b4`; `apply` was not selected and no
+production data, code, secrets or settings were changed. The run was held by the
+production environment protection rule and released through that approval gate,
+which confirms the gate described as pending in older documentation is now active.
+
+- Run: [Production database #98](https://github.com/Rish866/KaamSetu/actions/runs/50440663311) — **success** (41s total).
+- Migration history: 34 migrations listed, every local version identical to the
+  remote version — no pending or missing migrations. Earliest `202611160001`;
+  latest applied remotely and present locally: **`202612190001`**, matching the
+  worker evidence in section 7.
+- Pre-flight checks (`scripts/preflight.sql`): auth migration blocker rows **0**.
+  Aggregate counts: profiles 148, companies 31, jobs 29, applications 26,
+  resumes 21, consent_records 185.
+- The `status` action skips the server-version and schema-drift steps, so drift
+  remains unchecked; run the `drift` action if that evidence is required.
+- Warnings only: Node.js 20 actions are being forced to Node.js 24, and the
+  Supabase CLI `--linked` flag is deprecated in favour of `--project-ref`
+  (installed CLI v3.2.0; v3.7.0 noted as available).
+
+**Updated exit decision:** the production database baseline is now signed off —
+production schema matches `main`, pre-flight is clean, and the approval gate is
+active. Phase 0's remaining open items are the non-database checks in section 5
+(latest worker/sourcing dashboard inspection, Needs action counts, legal pack
+sign-off, mailbox reply test), which stay open until evidenced. The safe next
+engineering task remains the configurable, unit-tested sourcing geography policy
+on a separate feature branch, retaining the MMR-first default.
