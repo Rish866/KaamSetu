@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { friendlyError, labelize, timeAgo } from '../lib/format';
+import { leadScore } from '../lib/leadRanking';
 import { colors } from '../theme';
 import { Banner, Chips, Field, Row, SectionHead, StateView, unwrap, useLoad } from './kit';
 import { Card, Pill, PrimaryButton } from './ui';
@@ -39,6 +40,7 @@ export function EmployerSourcing({ today, paused, onDraftPrepared }: {today: str
   const sourcing = useLoad(async () => unwrap(await supabase.rpc('ops_sourcing_state')) as unknown as SourcingState, []);
   const [tab, setTab] = useState('fresh');
   const [industry, setIndustry] = useState('all');
+  const [ranked, setRanked] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{tone: 'success' | 'error'; text: string} | null>(null);
   const earliest = new Date(Date.parse(today) - 30 * 86400000).toISOString().slice(0,10);
@@ -84,9 +86,19 @@ export function EmployerSourcing({ today, paused, onDraftPrepared }: {today: str
         : tab === 'add' ? <AddVacancy intakes={sourcing.data.intakes ?? []} act={act} busy={busy} today={today} /> : <>
         {sourcing.data.feeds.length === 0 && <Card><Text style={styles.muted}>Add a published employer career feed to start daily sourcing.</Text></Card>}
         {sourcing.data.feeds.length > 0 && !sourcing.data.openings.some(o => category(o) === tab && (industry === 'all' || industryOf(o) === industry)) && <Card><Text style={styles.muted}>No openings in this view.</Text></Card>}
-        {sourcing.data.openings.filter(o => category(o) === tab && (industry === 'all' || industryOf(o) === industry)).map(o => <OpeningCard key={o.id} opening={o} act={act}
-          contacts={(sourcing.data?.contacts ?? []).filter(c => c.feed_id === o.feed_id)}
-          canPrepare={tab !== 'inactive' && !paused && !busy} />)}
+        {tab === 'fresh' && <Chips label="Order" options={[{id: 'ranked', label: 'Best leads first'}, {id: 'recent', label: 'Most recent first'}]}
+          selected={[ranked ? 'ranked' : 'recent']} onToggle={id => setRanked(id === 'ranked')} />}
+        {(() => {
+          const visible = sourcing.data.openings.filter(o => category(o) === tab && (industry === 'all' || industryOf(o) === industry));
+          const counts = new Map<string, number>();
+          for (const o of sourcing.data.openings) if (!o.closed_at) counts.set(o.feed_id, (counts.get(o.feed_id) ?? 0) + 1);
+          const scored = visible.map(o => ({o, ...leadScore(o, counts.get(o.feed_id) ?? 1,
+            (sourcing.data?.contacts ?? []).filter(c => c.feed_id === o.feed_id), today)}));
+          if (ranked && tab === 'fresh') scored.sort((a, b) => b.score - a.score);
+          return scored.map(({o, score, reasons}) => <OpeningCard key={o.id} opening={o} act={act} score={score} reasons={reasons}
+            contacts={(sourcing.data?.contacts ?? []).filter(c => c.feed_id === o.feed_id)}
+            canPrepare={tab !== 'inactive' && !paused && !busy} />);
+        })()}
       </>)}
     </StateView>
   </View>;
@@ -143,7 +155,7 @@ function AddVacancy({ intakes, act, busy, today }: {intakes: Intake[]; act: Sour
   </>;
 }
 
-function OpeningCard({ opening, contacts, act, canPrepare }: {opening: Opening; contacts: EmployerContact[]; act: SourcingAction; canPrepare: boolean}) {
+function OpeningCard({ opening, contacts, act, canPrepare, score, reasons }: {opening: Opening; contacts: EmployerContact[]; act: SourcingAction; canPrepare: boolean; score?: number; reasons?: string[]}) {
   const [recording, setRecording] = useState(false);
   const blankContact = {channel: 'hiring-inbox', email: '', form_url: '', source_url: '', published_role: ''};
   const [evidence, setEvidence] = useState(blankContact);
@@ -152,6 +164,8 @@ function OpeningCard({ opening, contacts, act, canPrepare }: {opening: Opening; 
   return <Card style={styles.gap}>
     <View><Text style={styles.title}>{opening.title}</Text><Text style={styles.muted}>{opening.company} · {opening.location}</Text></View>
     <Text style={styles.muted}>{opening.posted_on ? `Posted ${opening.posted_on}` : 'Posting date unavailable'} · Checked {timeAgo(opening.last_seen)}</Text>
+    {score !== undefined && reasons && <Row><Pill tone={score >= 60 ? 'teal' : 'neutral'}>Lead score {score}</Pill>
+      <Text style={styles.muted}>{reasons.join(' · ')}</Text></Row>}
     <Row><Text style={styles.link} onPress={() => Linking.openURL(opening.source)}>Open original listing</Text>
       <Pill tone="neutral">{industryLabels[industryOf(opening)] ?? 'Unclassified'}</Pill>
       {opening.closed_at && <Pill>No longer listed</Pill>}{!opening.active && <Pill>Feed paused</Pill>}</Row>
