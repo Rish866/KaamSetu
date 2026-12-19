@@ -1,5 +1,6 @@
+import { DEFAULT_GEOGRAPHY_POLICY, geographyPolicyFromEnv } from './geography.mjs';
+
 const pageSize = 100;
-const target = /\b(?:mumbai|bombay|thane|pune|poona|pimpri|chinchwad|hinjewadi|hinjawadi|taloja|kharghar|airoli|vashi|panvel|belapur|nerul|rabale|ghansoli)\b/i;
 const clean = (value, max) => typeof value === 'string' ? value.replace(/\s+/g,' ').trim().slice(0,max) : '';
 const postingDate = (value) => {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
@@ -26,7 +27,7 @@ async function read(url, fetcher, deadline) {
   return JSON.parse(text + decoder.decode());
 }
 
-export async function scanEmployerFeed(source, fetcher = fetch) {
+export async function scanEmployerFeed(source, fetcher = fetch, policy = DEFAULT_GEOGRAPHY_POLICY) {
   const {provider,slug} = source;
   if (!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(slug) || !['lever','greenhouse'].includes(provider)) throw new Error('Unsupported career feed.');
   const deadline = AbortSignal.timeout(45000);
@@ -54,8 +55,9 @@ export async function scanEmployerFeed(source, fetcher = fetch) {
     const listedLocations = provider === 'greenhouse' ? [job.location?.name]
       : [job.categories?.location,...(Array.isArray(job.categories?.allLocations) ? job.categories.allLocations : [])];
     const locations = [...new Set(listedLocations.map(location => clean(location,200)).filter(Boolean))];
-    if (!locations.some(location => target.test(location))) continue;
-    const location = locations.filter(value => target.test(value)).join(' / ').slice(0,200);
+    const matchedLocations = policy.filter(locations);
+    if (!matchedLocations.length) continue;
+    const location = matchedLocations.join(' / ').slice(0,200);
     const title = clean(provider === 'greenhouse' ? job.title : job.text,200);
     if (!title) throw new Error('Career feed is missing an opening title.');
     openings.push({ external_id,title,location,
@@ -66,7 +68,11 @@ export async function scanEmployerFeed(source, fetcher = fetch) {
   return openings;
 }
 
-export async function runEmployerSourcing(db, bump, scan = scanEmployerFeed) {
+export async function runEmployerSourcing(db, bump, scan, env = process.env) {
+  // Resolve (and validate) the pilot geography before claiming any feed, so a
+  // misconfigured scope fails the run without touching feed state.
+  const policy = geographyPolicyFromEnv(env);
+  const scanFeed = scan ?? ((source) => scanEmployerFeed(source, fetch, policy));
   const claim = await db.rpc('ops_sourcing_claim');
   if (claim.error?.code === 'PGRST202') return;
   if (claim.error) throw claim.error;
@@ -75,7 +81,7 @@ export async function runEmployerSourcing(db, bump, scan = scanEmployerFeed) {
   for (const source of claim.data ?? []) {
     const args = {p_feed:source.id,p_lease:source.lease,p_openings:[]};
     try {
-      args.p_openings = await scan(source);
+      args.p_openings = await scanFeed(source, policy);
       const saved = await db.rpc('ops_sourcing_finish',args);
       if (saved.error) throw saved.error;
       if (saved.data) {

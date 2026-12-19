@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runEmployerSourcing, scanEmployerFeed } from '../../scripts/workers/sourcing.mjs';
+import { createGeographyPolicy } from '../../scripts/workers/geography.mjs';
 
 test('Greenhouse keeps first-party regional listings and does not treat edits as posting dates', async () => {
   const jobs = [
@@ -41,4 +42,29 @@ test('worker records a provider error without treating it as an empty snapshot',
   await runEmployerSourcing(db,(counter) => counters.push(counter),async () => { throw new Error('timeout'); });
   assert.deepEqual(calls,[['ops_sourcing_claim',undefined],['ops_sourcing_finish',{p_feed:'feed',p_lease:'lease',p_openings:[],p_error:true}]]);
   assert.deepEqual(counters,['sourcing_feeds_due','sourcing_feed_retries']);
+});
+
+test('scan honours an explicitly widened geography policy', async () => {
+  const jobs = [
+    {id:1,title:'Engineer',location:{name:'Bengaluru, India'}},
+    {id:2,title:'Designer',location:{name:'Remote - India'}},
+    {id:3,title:'Analyst',location:{name:'Remote - US'}},
+    {id:4,title:'Coordinator',location:{name:'Pune, India'}},
+  ];
+  const fetcher = () => Response.json({jobs,meta:{total:4}});
+  const pilot = await scanEmployerFeed({provider:'greenhouse',slug:'example'},fetcher);
+  assert.deepEqual(pilot.map(job => job.external_id),['4']);
+  const indiaRemote = createGeographyPolicy({scope:'india',includeRemote:true});
+  const widened = await scanEmployerFeed({provider:'greenhouse',slug:'example'},fetcher,indiaRemote);
+  assert.deepEqual(widened.map(job => job.external_id),['1','2','4']);
+});
+
+test('worker validates geography configuration before claiming a feed', async () => {
+  let claimed = false;
+  const db = {rpc:async () => { claimed = true; return {data:[]}; }};
+  await assert.rejects(
+    runEmployerSourcing(db,() => {},undefined,{SOURCING_GEOGRAPHY_SCOPE:'worldwide'}),
+    /Unsupported sourcing geography scope/,
+  );
+  assert.equal(claimed,false);
 });
