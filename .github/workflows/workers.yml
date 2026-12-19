@@ -73,6 +73,10 @@ jobs:
           EMAIL_API_KEY: ${{ secrets.RESEND_API_KEY }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM || 'KaamSetu <no-reply@send.getkaamsetu.in>' }}
           SITE_URL: https://www.getkaamsetu.in
+          # Employer sourcing pilot geography (scripts/workers/geography.mjs). Defaults preserve
+          # the MMR/Thane/Pune pilot; widen only by setting these repository variables.
+          SOURCING_GEOGRAPHY_SCOPE: ${{ vars.SOURCING_GEOGRAPHY_SCOPE || 'mmr-pune' }}
+          SOURCING_INCLUDE_REMOTE: ${{ vars.SOURCING_INCLUDE_REMOTE || 'false' }}
           # Employer email through the founder's Zoho account (scripts/workers/mail.mjs). Skipped while these are unset.
           ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
           ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
