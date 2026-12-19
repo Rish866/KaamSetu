@@ -4,7 +4,7 @@ KaamSetu is a privacy-first, two-sided recruitment marketplace for Mumbai, Navi 
 Aarvya Global Ventures LLP. One Expo SDK 58 / React Native codebase serves the website (https://www.getkaamsetu.in),
 Android (`com.rish866.kaamsetu`) and iPhone. Data lives in Supabase (Postgres + RLS, Auth, private Storage).
 
-Version 1.5.1. There is no demo mode in the app: every screen reads data from the configured Supabase project through row-level security and audited database functions (a seeded local demo exists for walkthroughs, `scripts/demo/`). The website is deployed from `main` to GitHub Pages; see docs/AUDIT.md for the exact production state.
+Version 1.5.2. There is no demo mode in the app: every screen reads data from the configured Supabase project through row-level security and audited database functions (a seeded local demo exists for walkthroughs, `scripts/demo/`). The website is deployed from `main` to GitHub Pages; see docs/AUDIT.md for the exact production state.
 
 ## What it does
 * **Candidates:** search verified, salary-visible jobs; explainable match scores; apply, withdraw, track timeline; respond to interviews and invitations; full profile and private resume; consent controls; data export and deletion.
