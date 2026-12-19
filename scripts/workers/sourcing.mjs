@@ -1,4 +1,5 @@
 import { DEFAULT_GEOGRAPHY_POLICY, geographyPolicyFromEnv } from './geography.mjs';
+import { classifyIndustry } from './industry.mjs';
 
 const pageSize = 100;
 const clean = (value, max) => typeof value === 'string' ? value.replace(/\s+/g,' ').trim().slice(0,max) : '';
@@ -60,7 +61,10 @@ export async function scanEmployerFeed(source, fetcher = fetch, policy = DEFAULT
     const location = matchedLocations.join(' / ').slice(0,200);
     const title = clean(provider === 'greenhouse' ? job.title : job.text,200);
     if (!title) throw new Error('Career feed is missing an opening title.');
-    openings.push({ external_id,title,location,
+    const department = provider === 'greenhouse'
+      ? (Array.isArray(job.departments) ? job.departments.map(entry => clean(entry?.name,200)).filter(Boolean).join(' / ') : '')
+      : [job.categories?.department,job.categories?.team].map(value => clean(value,200)).filter(Boolean).join(' / ');
+    openings.push({ external_id,title,location,industry:classifyIndustry({title,department}).industry,
       source:provider === 'greenhouse' ? `https://job-boards.greenhouse.io/${slug}/jobs/${external_id}` : `https://jobs.lever.co/${slug}/${external_id}`,
       posted_on:postingDate(provider === 'greenhouse' ? job.first_published : job.createdAt),
     });
@@ -88,6 +92,9 @@ export async function runEmployerSourcing(db, bump, scan, env = process.env) {
         bump('sourcing_feeds_scanned');
         bump('sourcing_openings_seen',args.p_openings.length);
         bump('sourcing_openings_dated_30d',args.p_openings.filter(o => o.posted_on && Date.now() - Date.parse(o.posted_on) <= 30 * 86400e3).length);
+        for (const opening of args.p_openings) {
+          if (opening.industry) bump(`sourcing_industry_${opening.industry.replaceAll('-','_')}`);
+        }
       }
     } catch {
       const retry = await db.rpc('ops_sourcing_finish',{...args,p_openings:[],p_error:true});

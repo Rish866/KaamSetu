@@ -54,7 +54,7 @@ test('a scheduled run imports a fresh regional opening once; the founder turns i
   ];
   const [c, bump] = counts();
   await runEmployerSourcing(serviceDb, bump, scan);
-  assert.deepEqual(c, { sourcing_feeds_due: 1, sourcing_feeds_scanned: 1, sourcing_openings_seen: 1, sourcing_openings_dated_30d: 1 });
+  assert.deepEqual(c, { sourcing_feeds_due: 1, sourcing_feeds_scanned: 1, sourcing_openings_seen: 1, sourcing_openings_dated_30d: 1, sourcing_industry_logistics_warehouse: 1 });
   const [c2, bump2] = counts();
   await runEmployerSourcing(serviceDb, bump2, scan);
   assert.deepEqual(c2, { sourcing_feeds_due: 0 }, 'the next run within 24 hours scans nothing');

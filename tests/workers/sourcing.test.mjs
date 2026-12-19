@@ -28,7 +28,7 @@ test('Lever verifies a complete paginated snapshot and uses locations in allLoca
     return Response.json(called.length === 1 ? omitted : [opening]);
   });
   assert.deepEqual(called,['0','100']);
-  assert.deepEqual(found,[{external_id:'lead-001',title:'Shift Supervisor',location:'Thane',source:'https://jobs.lever.co/example/lead-001',posted_on:'2026-12-01'}]);
+  assert.deepEqual(found,[{external_id:'lead-001',title:'Shift Supervisor',location:'Thane',industry:'other',source:'https://jobs.lever.co/example/lead-001',posted_on:'2026-12-01'}]);
   await assert.rejects(scanEmployerFeed({provider:'greenhouse',slug:'example'},() => Response.json({jobs:[],meta:{total:2}})),/incomplete/);
   await assert.rejects(scanEmployerFeed({provider:'lever',slug:'../../host'},() => assert.fail()),/Unsupported/);
 });
@@ -67,4 +67,19 @@ test('worker validates geography configuration before claiming a feed', async ()
     /Unsupported sourcing geography scope/,
   );
   assert.equal(claimed,false);
+});
+
+test('scan classifies industry from title and the feed department', async () => {
+  const jobs = [
+    {id:1,title:'Executive',location:{name:'Pune'},departments:[{name:'Supply Chain'}]},
+    {id:2,title:'Staff Nurse',location:{name:'Thane'},departments:[{name:'Clinical Services'}]},
+    {id:3,title:'Warehouse Supervisor',location:{name:'Panvel'}},
+  ];
+  const found = await scanEmployerFeed({provider:'greenhouse',slug:'example'},
+    () => Response.json({jobs,meta:{total:3}}));
+  assert.deepEqual(found.map(job => job.industry),
+    ['logistics-warehouse','healthcare','logistics-warehouse']);
+  const lever = await scanEmployerFeed({provider:'lever',slug:'example'},
+    () => Response.json([{id:'a1',text:'Executive',categories:{location:'Mumbai',department:'Finance',team:'Accounts'}}]));
+  assert.equal(lever[0].industry,'finance-accounts');
 });
