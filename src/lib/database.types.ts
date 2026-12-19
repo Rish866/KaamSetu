@@ -1167,6 +1167,8 @@ export type Database = {
       ops_content_action: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */
       ops_content_state: { Args: Record<string, unknown>; Returns: unknown };
+      /** () => jsonb */
+      ops_funnel_metrics: { Args: Record<string, unknown>; Returns: unknown };
       /** (p_application uuid) => jsonb */
       ops_hire_timeline: { Args: Record<string, unknown>; Returns: unknown };
       /** () => jsonb */

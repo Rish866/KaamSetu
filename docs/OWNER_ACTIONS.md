@@ -4,6 +4,14 @@ One step at a time, in this order. Never paste a key or password into chat: ente
 Status of each step is recorded in docs/AUDIT.md.
 
 ## Hardening 2026-12: what only the owner can do (in this order)
+
+**Update 2026-12-19:** items 1–3 below are DONE and verified — branch protection on `main` exists (PR required,
+6 status checks, force-push/deletion blocked, no admin bypass); Dependabot alerts were already on and
+Dependabot security updates were enabled 2026-12-19 (secret scanning + push protection on); the production
+environment's required reviewer is the owner and the gate is active. Zoho reply tracking has been connected
+since 2026-12-09 (rishabh@getkaamsetu.in, automated sending off), the sourcing registry holds 21 boards, and
+production `schema_version` was `202612220001` before the funnel-metrics migration. Items 4–5 (Cloudflare
+headers; email-confirmation/CAPTCHA decisions) remain open, as does the legal review.
 The engineer's GitHub token cannot change repository settings (HTTP 403), and there is no Cloudflare account yet.
 1. **GitHub → Settings → Branches → Add branch ruleset (or classic protection) for `main`:** require a pull request with
    1 approval (dismiss stale approvals); require status checks `Lint, types, unit, database and RLS tests`,
