@@ -1,15 +1,10 @@
 import type { Session } from '@supabase/supabase-js';
-import React, { createContext, PropsWithChildren, useContext, useEffect, useState } from 'react';
+import React, { createContext, PropsWithChildren, useContext, useEffect, useRef, useState } from 'react';
+import { parseAccess, type Access } from '../lib/access';
+import { formatErrorForLog } from '../lib/error-reporting';
 import { supabase } from '../lib/supabase';
 
-export type AccountKind = 'candidate' | 'employer';
-
-type Access = {
-  account_kind: AccountKind;
-  display_name: string;
-  is_admin: boolean;
-  status: 'active' | 'suspended' | 'deleted';
-};
+export type { AccountKind, Access } from '../lib/access';
 
 type AuthValue = {
   access: Access | null;
@@ -25,51 +20,85 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
   const [access, setAccess] = useState<Access | null>(null);
   const [loading, setLoading] = useState(true);
+  // Generation guard: a slow access load for an older session must never
+  // overwrite state for a newer one (e.g. sign-out while the RPC is in flight).
+  const generation = useRef(0);
 
-  async function loadAccess(nextSession: Session | null) {
+  async function loadAccess(nextSession: Session | null, gen: number): Promise<Access | null> {
     if (!nextSession) {
-      setAccess(null);
+      if (gen === generation.current) setAccess(null);
       return null;
     }
-    const { data, error } = await supabase.rpc('current_user_access').single();
-    if (error) {
-      setAccess(null);
+    try {
+      const { data, error } = await supabase.rpc('current_user_access').single();
+      if (gen !== generation.current) return null;
+      if (error) {
+        setAccess(null);
+        return null;
+      }
+      const nextAccess = parseAccess(data);
+      setAccess(nextAccess);
+      return nextAccess;
+    } catch (error) {
+      console.error(formatErrorForLog(error));
+      if (gen === generation.current) setAccess(null);
       return null;
     }
-    const nextAccess = data as Access;
-    setAccess(nextAccess);
-    return nextAccess;
+  }
+
+  async function applySession(nextSession: Session | null): Promise<Access | null> {
+    const gen = ++generation.current;
+    setSession(nextSession);
+    return loadAccess(nextSession, gen);
   }
 
   async function refreshAccess() {
-    const { data } = await supabase.auth.getSession();
-    setSession(data.session);
-    return loadAccess(data.session);
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) console.error(formatErrorForLog(error));
+      return applySession(data.session);
+    } catch (error) {
+      console.error(formatErrorForLog(error));
+      return applySession(null);
+    }
   }
 
   async function signOut() {
-    await supabase.auth.signOut();
-    setSession(null);
-    setAccess(null);
+    generation.current += 1;
+    try {
+      await supabase.auth.signOut();
+    } catch (error) {
+      console.error(formatErrorForLog(error));
+    } finally {
+      setSession(null);
+      setAccess(null);
+    }
   }
 
   useEffect(() => {
     let mounted = true;
-    void supabase.auth.getSession().then(async ({ data }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      await loadAccess(data.session);
-      if (mounted) setLoading(false);
-    });
+    void (async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) console.error(formatErrorForLog(error));
+        if (mounted) await applySession(data.session);
+      } catch (error) {
+        console.error(formatErrorForLog(error));
+        if (mounted) await applySession(null);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return;
-      setSession(nextSession);
-      void loadAccess(nextSession).finally(() => mounted && setLoading(false));
+      void applySession(nextSession).finally(() => mounted && setLoading(false));
     });
     return () => {
       mounted = false;
+      generation.current += 1;
       subscription.subscription.unsubscribe();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return <AuthContext.Provider value={{ access, loading, refreshAccess, session, signOut }}>{children}</AuthContext.Provider>;

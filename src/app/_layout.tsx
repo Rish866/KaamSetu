@@ -3,10 +3,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { captureRef } from '../lib/attribution';
+import { installGlobalErrorHandler } from '../lib/error-reporting';
 import { supabase } from '../lib/supabase';
 import { AuthProvider, useAuth } from '../state/AuthContext';
 import { colors } from '../theme';
 
+installGlobalErrorHandler();
 captureRef(); // tracked job links: keep the code before a sign-in redirect changes the address
 
 export default function RootLayout() {
