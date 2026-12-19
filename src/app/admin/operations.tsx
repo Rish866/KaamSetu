@@ -10,6 +10,7 @@ import { InvitationsCrm } from '../../components/InvitationsCrm';
 import { NeedsAction } from '../../components/NeedsAction';
 import { ClosingBilling } from '../../components/ClosingBilling';
 import { EmployerSourcing } from '../../components/EmployerSourcing';
+import { FunnelMetrics } from '../../components/FunnelMetrics';
 import { Placements } from '../../components/Placements';
 import { Banner, Chips, Field, Row, SectionHead, StateView, unwrap, useLoad } from '../../components/kit';
 import { Card, Metric, Pill, PrimaryButton } from '../../components/ui';
@@ -69,8 +70,9 @@ export default function OperationsScreen() {
           <Metric label="Employer leads" value={`${s.leads.length}`} icon="business-outline" />
           <Metric label="Failed" value={`${count('failed')}`} icon="alert-circle-outline" />
         </View>
-        <Chips options={[['needs', 'Needs action'], ['review', 'Review'], ['sourcing', 'Sourcing'], ['leads', 'Leads'], ['email', 'Email & CRM'], ['listings', 'Listings'], ['content', 'Content'], ['invitations', 'Invitations'], ['billing', 'Closing & billing'], ['closing', 'Candidates & closing'], ['new', 'New work'], ['records', 'Costs & activity']].map(([id, label]) => ({ id, label }))} selected={[section]} onToggle={setSection} />
+        <Chips options={[['needs', 'Needs action'], ['funnel', 'Funnel'], ['review', 'Review'], ['sourcing', 'Sourcing'], ['leads', 'Leads'], ['email', 'Email & CRM'], ['listings', 'Listings'], ['content', 'Content'], ['invitations', 'Invitations'], ['billing', 'Closing & billing'], ['closing', 'Candidates & closing'], ['new', 'New work'], ['records', 'Costs & activity']].map(([id, label]) => ({ id, label }))} selected={[section]} onToggle={setSection} />
         {section === 'needs' && <NeedsAction onOpen={setSection} />}
+        {section === 'funnel' && <FunnelMetrics />}
         {section === 'review' && <Review tasks={s.tasks} paused={s.paused} act={act} focus={focus} onError={(text) => setMsg({ tone: 'error', text })} />}
         {section === 'leads' && <Leads leads={s.leads} today={s.today} act={act} />}
         {section === 'sourcing' && <EmployerSourcing today={s.today} paused={s.paused} onDraftPrepared={ops.reload} />}

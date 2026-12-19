@@ -1,6 +1,6 @@
 # Launch readiness (public pilot on www.getkaamsetu.in)
 
-**Verdict (2026-11-25): technically ready; public launch waits only for the legal review (B4).** The website and database release (v1.4.0) is live and its security checks
+**Verdict (2026-11-25; state re-verified 2026-12-19, see update below): technically ready; public launch waits only for the legal review (B4).** The website and database release (v1.4.0) is live and its security checks
 pass, but the items marked **Blocker** below must be closed first. Each blocker names who can close it.
 
 ## Blockers
@@ -46,3 +46,18 @@ pass, but the items marked **Blocker** below must be closed first. Each blocker 
 
 ## Before switching on hire fees
 GST registration and invoice format (CA), payment collection method, employer fee terms approved by the lawyer. Fees are OFF (₹0) in production until then.
+
+## Verified state update (2026-12-19)
+
+- **Branch protection on `main` exists**: pull request required, 6 required status checks, force-push and
+  deletion blocked, no administrator bypass.
+- **Dependabot alerts ON; Dependabot security updates enabled 2026-12-19.** Secret scanning and push
+  protection ON.
+- **Production environment required reviewer is the owner** and the gate is active (every Production
+  database run waits for approval).
+- **Zoho reply tracking connected since 2026-12-09** (rishabh@getkaamsetu.in; inbox checked by the worker;
+  automated sending off).
+- **Sourcing registry: 21 employer boards** (Greenhouse/Lever), geography/industry/contact-evidence/lead
+  ranking live; production `schema_version` was `202612220001` before the funnel-metrics migration.
+- Still open: legal review (B4), production email confirmation off, CAPTCHA decision, Cloudflare security
+  headers (GitHub Pages cannot send HSTS/custom headers).
