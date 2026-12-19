@@ -31,13 +31,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
     try {
       const { data, error } = await supabase.rpc('current_user_access').single();
-      if (gen !== generation.current) return null;
       if (error) {
-        setAccess(null);
+        if (gen === generation.current) setAccess(null);
         return null;
       }
       const nextAccess = parseAccess(data);
-      setAccess(nextAccess);
+      // Only the latest generation may write state, but a superseded load must
+      // still return its result: during sign-in, onAuthStateChange (SIGNED_IN)
+      // routinely starts a newer load while login is awaiting refreshAccess(),
+      // and returning null there made login treat a valid account as
+      // unavailable and sign the user straight back out.
+      if (gen === generation.current) setAccess(nextAccess);
       return nextAccess;
     } catch (error) {
       console.error(formatErrorForLog(error));
