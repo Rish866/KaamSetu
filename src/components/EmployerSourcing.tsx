@@ -8,11 +8,14 @@ import { Card, Pill, PrimaryButton } from './ui';
 
 type Feed = {id: string; provider: string; slug: string; company: string; careers_url: string; active: boolean;
   last_success: string | null; last_error: string | null; next_scan: string};
-type Opening = {id: string; company: string; title: string; location: string; source: string; posted_on: string | null; industry?: string | null;
+type Opening = {id: string; feed_id: string; company: string; title: string; location: string; source: string; posted_on: string | null; industry?: string | null;
   last_seen: string; closed_at: string | null; active: boolean; recently_checked: boolean; contact_email: string | null; contact_source: string | null;
   draft_id: string | null; draft_state: string | null; lead_status: string | null; provider?: string};
 type Intake = {id: string; url: string; company: string; provider: string; created_at: string; opening_id: string | null; title: string | null; status: string};
-type SourcingState = {feeds: Feed[]; openings: Opening[]; intakes?: Intake[]};
+type EmployerContact = {id: string; feed_id: string; company: string; channel: string; email: string | null; form_url: string | null;
+  source_url: string; published_role: string | null; verification: string; checked_on: string; lead_status: string | null};
+type SourcingState = {feeds: Feed[]; openings: Opening[]; intakes?: Intake[]; contacts?: EmployerContact[]};
+const contactChannels = [{id: 'hiring-inbox', label: 'Hiring inbox'}, {id: 'general-inbox', label: 'General inbox'}, {id: 'contact-form', label: 'Contact form'}];
 type SourcingAction = (body: Record<string, unknown>, message: string) => Promise<boolean>;
 const providers = [{id: 'greenhouse', label: 'Greenhouse'}, {id: 'lever', label: 'Lever'}];
 const filters = [{id: 'fresh', label: 'Last 30 days'}, {id: 'undated', label: 'Date unverified'}, {id: 'inactive', label: 'Other openings'}, {id: 'add', label: 'Add a vacancy'}, {id: 'feeds', label: 'Manage feeds'}];
@@ -82,6 +85,7 @@ export function EmployerSourcing({ today, paused, onDraftPrepared }: {today: str
         {sourcing.data.feeds.length === 0 && <Card><Text style={styles.muted}>Add a published employer career feed to start daily sourcing.</Text></Card>}
         {sourcing.data.feeds.length > 0 && !sourcing.data.openings.some(o => category(o) === tab && (industry === 'all' || industryOf(o) === industry)) && <Card><Text style={styles.muted}>No openings in this view.</Text></Card>}
         {sourcing.data.openings.filter(o => category(o) === tab && (industry === 'all' || industryOf(o) === industry)).map(o => <OpeningCard key={o.id} opening={o} act={act}
+          contacts={(sourcing.data?.contacts ?? []).filter(c => c.feed_id === o.feed_id)}
           canPrepare={tab !== 'inactive' && !paused && !busy} />)}
       </>)}
     </StateView>
@@ -123,7 +127,7 @@ function AddVacancy({ intakes, act, busy, today }: {intakes: Intake[]; act: Sour
       <PrimaryButton label="Add job link" disabled={busy || !url.trim()} onPress={async () => { if (await act({action:'intake-url',url,company},'Link saved. It is checked within 15 minutes.')) { setUrl(''); setCompany(''); } }} />
     </Card>
     <Card style={styles.gap}>
-      <SectionHead title="Add a vacancy from the employer's own page" sub="Use the employer's careers page or job post. Job-board sites (LinkedIn, Naukri, Indeed) are not accepted as sources without their permission." />
+      <SectionHead title="Add a vacancy from the employer’s own page" sub="Use the employer's careers page or job post. Job-board sites (LinkedIn, Naukri, Indeed) are not accepted as sources without their permission." />
       <Row><Field label="Employer" value={m.company} onChangeText={company => setM({...m,company})} /><Field label="Job title" value={m.title} onChangeText={title => setM({...m,title})} /></Row>
       <Row><Field label="Location" value={m.location} onChangeText={location => setM({...m,location})} placeholder="Vashi, Navi Mumbai" />
         <Field label="Posted on (YYYY-MM-DD, if shown)" value={m.posted_on} onChangeText={posted_on => setM({...m,posted_on})} /></Row>
@@ -139,7 +143,10 @@ function AddVacancy({ intakes, act, busy, today }: {intakes: Intake[]; act: Sour
   </>;
 }
 
-function OpeningCard({ opening, act, canPrepare }: {opening: Opening; act: SourcingAction; canPrepare: boolean}) {
+function OpeningCard({ opening, contacts, act, canPrepare }: {opening: Opening; contacts: EmployerContact[]; act: SourcingAction; canPrepare: boolean}) {
+  const [recording, setRecording] = useState(false);
+  const blankContact = {channel: 'hiring-inbox', email: '', form_url: '', source_url: '', published_role: ''};
+  const [evidence, setEvidence] = useState(blankContact);
   const [editing, setEditing] = useState(false);
   const [contact, setContact] = useState({email:'',contact_source:'',posted_on:''});
   return <Card style={styles.gap}>
@@ -151,6 +158,32 @@ function OpeningCard({ opening, act, canPrepare }: {opening: Opening; act: Sourc
     {opening.provider === 'manual' && !opening.closed_at && <Row><Pill tone="neutral">Added by hand</Pill>
       <PrimaryButton label="Still listed (re-checked today)" variant="ghost" onPress={() => act({action:'reconfirm',id:opening.id},'Re-check recorded.')} />
       <PrimaryButton label="Mark closed" variant="ghost" onPress={() => act({action:'close-manual',id:opening.id},'Vacancy closed. Its draft is withheld.')} /></Row>}
+    {contacts.map(c => <View key={c.id} style={styles.gap}>
+      <Row><Text style={styles.muted}>{labelize(c.channel)}: {c.email ?? c.form_url}{c.published_role ? ` · ${c.published_role}` : ''}</Text>
+        <Pill tone={c.verification === 'verified' ? 'teal' : 'neutral'}>{labelize(c.verification)}</Pill>
+        {c.lead_status && <Pill tone="neutral">CRM: {labelize(c.lead_status)}</Pill>}</Row>
+      <Text style={styles.muted}>Checked {c.checked_on}</Text>
+      <Row><Text style={styles.link} onPress={() => Linking.openURL(c.source_url)}>Published source</Text>
+        {c.verification !== 'verified' && <PrimaryButton label="Mark verified" variant="ghost"
+          onPress={() => act({action:'verify-contact',id:c.id,state:'verified'},'Contact verified against its published source.')} />}
+        {c.verification === 'verified' && <PrimaryButton label="Mark stale" variant="ghost"
+          onPress={() => act({action:'verify-contact',id:c.id,state:'stale'},'Contact marked stale. Re-check its source before use.')} />}
+        {!opening.draft_id && canPrepare && c.email && c.verification === 'verified' && <PrimaryButton label="Draft introduction to this contact" variant="secondary"
+          onPress={() => act({action:'prepare',id:opening.id,contact_id:c.id,posted_on:opening.posted_on ?? ''},'Lead saved. The English introduction is under Review.')} />}
+        <PrimaryButton label="Delete" variant="ghost" onPress={() => act({action:'delete-contact',id:c.id},'Contact evidence deleted.')} /></Row>
+    </View>)}
+    {recording ? <>
+      <Text style={styles.muted}>Record only a contact the employer’s own page publishes. Never guess an address.</Text>
+      <Chips label="Contact channel" options={contactChannels} selected={[evidence.channel]} onToggle={channel => setEvidence({...evidence,channel})} />
+      {evidence.channel === 'contact-form'
+        ? <Field label="Official contact form (https://)" value={evidence.form_url} autoCapitalize="none" onChangeText={form_url => setEvidence({...evidence,form_url})} />
+        : <Field label="Published business email" value={evidence.email} keyboardType="email-address" autoCapitalize="none" onChangeText={email => setEvidence({...evidence,email})} />}
+      <Field label="Page publishing that contact (https://)" value={evidence.source_url} autoCapitalize="none" onChangeText={source_url => setEvidence({...evidence,source_url})} />
+      <Field label="Published role or name (optional)" value={evidence.published_role} onChangeText={published_role => setEvidence({...evidence,published_role})} />
+      <Row><PrimaryButton label="Save contact evidence" disabled={!evidence.source_url.trim() || (evidence.channel === 'contact-form' ? !evidence.form_url.trim() : !evidence.email.trim())}
+        onPress={async () => { if (await act({action:'record-contact',feed_id:opening.feed_id,...evidence},'Contact evidence saved. Verify it against the source before drafting.')) { setRecording(false); setEvidence(blankContact); } }} />
+      <PrimaryButton label="Cancel" variant="ghost" onPress={() => setRecording(false)} /></Row>
+    </> : <PrimaryButton label="Record published contact" variant="ghost" onPress={() => setRecording(true)} />}
     {opening.draft_id ? <>
       <Text style={styles.muted}>Draft: {labelize(opening.draft_state ?? 'recorded')} · CRM: {labelize(opening.lead_status ?? 'recorded')} · {opening.contact_email}</Text>
       {opening.contact_source && <Text style={styles.link} onPress={() => Linking.openURL(opening.contact_source!)}>Published business contact source</Text>}
