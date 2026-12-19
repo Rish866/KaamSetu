@@ -78,7 +78,7 @@ test('vacancy URL intake: a Greenhouse link registers the board, the worker conf
   assert.equal(s.feeds.find((f) => f.slug === 'bright-logistics').company, 'Bright Logistics');
   assert.deepEqual(s.intakes.map((i) => i.status).sort(), ['waiting', 'waiting']);
 
-  assert.deepEqual(await runWorker(), { sourcing_feeds_due: 1, sourcing_feeds_scanned: 1, sourcing_openings_seen: 2, sourcing_openings_dated_30d: 2 });
+  assert.deepEqual(await runWorker(), { sourcing_feeds_due: 1, sourcing_feeds_scanned: 1, sourcing_openings_seen: 2, sourcing_openings_dated_30d: 2, sourcing_industry_logistics_warehouse: 2 });
   s = await sourcingState();
   const byUrl = Object.fromEntries(s.intakes.map((i) => [i.url.includes('501') ? '501' : '503', i.status]));
   assert.deepEqual(byUrl, { 501: 'imported', 503: 'not-found' }, 'Bengaluru is outside the covered cities');
