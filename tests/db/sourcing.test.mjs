@@ -31,12 +31,14 @@ test('successful snapshot creates one draft, opt-outs persist, and only a comple
   const [feed] = await claim();
   assert.deepEqual(await claim(),[]);
   const today = (await api.q('select private.ops_today()::text d')).rows[0].d;
-  const item = {external_id:'warehouse',title:'Warehouse Supervisor',location:'Navi Mumbai',source:'https://jobs.lever.co/qa-employer/warehouse',posted_on:today};
+  const item = {external_id:'warehouse',title:'Warehouse Supervisor',location:'Navi Mumbai',industry:'logistics-warehouse',source:'https://jobs.lever.co/qa-employer/warehouse',posted_on:today};
   const oldDate = (await api.q("select (private.ops_today()-31)::text d")).rows[0].d;
-  assert.equal(await finish(feed,[item,{...item,external_id:'old',posted_on:oldDate}]),true);
+  assert.equal(await finish(feed,[item,{...item,external_id:'old',posted_on:oldDate,industry:'not-a-real-industry'}]),true);
   assert.equal(await finish(feed,[]),false,'a replay cannot close the listing');
   const snapshot = await state();
   const opening = snapshot.openings.find(entry => entry.external_id === item.external_id);
+  assert.equal(opening.industry,'logistics-warehouse');
+  assert.equal(snapshot.openings.find(entry => entry.external_id === 'old').industry,null,'unknown industry is stored as unclassified, not an error');
   const draft = {action:'prepare',id:opening.id,email:'jobs@example.test',contact_source:'https://example.test/contact'};
   assert.match(await failure(action(admin,{...draft,id:snapshot.openings.find(entry => entry.external_id === 'old').id})) ?? '',/last 30 days/);
   const draftId = await action(admin,draft);

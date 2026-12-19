@@ -8,7 +8,7 @@ import { Card, Pill, PrimaryButton } from './ui';
 
 type Feed = {id: string; provider: string; slug: string; company: string; careers_url: string; active: boolean;
   last_success: string | null; last_error: string | null; next_scan: string};
-type Opening = {id: string; company: string; title: string; location: string; source: string; posted_on: string | null;
+type Opening = {id: string; company: string; title: string; location: string; source: string; posted_on: string | null; industry?: string | null;
   last_seen: string; closed_at: string | null; active: boolean; recently_checked: boolean; contact_email: string | null; contact_source: string | null;
   draft_id: string | null; draft_state: string | null; lead_status: string | null; provider?: string};
 type Intake = {id: string; url: string; company: string; provider: string; created_at: string; opening_id: string | null; title: string | null; status: string};
@@ -18,10 +18,24 @@ const providers = [{id: 'greenhouse', label: 'Greenhouse'}, {id: 'lever', label:
 const filters = [{id: 'fresh', label: 'Last 30 days'}, {id: 'undated', label: 'Date unverified'}, {id: 'inactive', label: 'Other openings'}, {id: 'add', label: 'Add a vacancy'}, {id: 'feeds', label: 'Manage feeds'}];
 const intakeLabel: Record<string, string> = {waiting: 'Waiting for the next check (up to 15 minutes)', imported: 'Imported', closed: 'No longer listed', 'not-found': 'Not found in Mumbai, Navi Mumbai, Thane or Pune', retrying: 'Feed unavailable, retrying'};
 const newFeed = {provider: 'greenhouse', slug: '', company: '', careers_url: ''};
+// Mirrors scripts/workers/industry.mjs (the worker-side taxonomy).
+const industryLabels: Record<string, string> = {
+  'manufacturing-industrial': 'Manufacturing / Industrial',
+  'logistics-warehouse': 'Logistics / Warehouse',
+  'sales-business-development': 'Sales / Business Development',
+  'retail-hospitality': 'Retail / Hospitality',
+  'it-bpo': 'IT / BPO',
+  'finance-accounts': 'Finance / Accounts',
+  healthcare: 'Healthcare',
+  'construction-trades': 'Construction / Trades',
+  other: 'Other',
+};
+const industryOf = (opening: Opening) => opening.industry && industryLabels[opening.industry] ? opening.industry : 'unclassified';
 
 export function EmployerSourcing({ today, paused, onDraftPrepared }: {today: string; paused: boolean; onDraftPrepared: () => Promise<void>}) {
   const sourcing = useLoad(async () => unwrap(await supabase.rpc('ops_sourcing_state')) as unknown as SourcingState, []);
   const [tab, setTab] = useState('fresh');
+  const [industry, setIndustry] = useState('all');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{tone: 'success' | 'error'; text: string} | null>(null);
   const earliest = new Date(Date.parse(today) - 30 * 86400000).toISOString().slice(0,10);
@@ -51,13 +65,23 @@ export function EmployerSourcing({ today, paused, onDraftPrepared }: {today: str
     <Row><SectionHead title="Employer sourcing" sub="Daily checks of employer job feeds in Mumbai, Navi Mumbai, Thane and Pune." />
       <PrimaryButton label={sourcing.refreshing ? 'Refreshing…' : 'Refresh sourcing'} variant="ghost" onPress={sourcing.reload} /></Row>
     {message && <Banner tone={message.tone}>{message.text}</Banner>}
-    <Chips options={filters} selected={[tab]} onToggle={setTab} />
+    <Chips options={filters} selected={[tab]} onToggle={(id) => { setTab(id); setIndustry('all'); }} />
+    {sourcing.data && tab !== 'feeds' && tab !== 'add' && (() => {
+      const inTab = sourcing.data.openings.filter(o => category(o) === tab);
+      const counts = new Map<string, number>();
+      for (const opening of inTab) counts.set(industryOf(opening), (counts.get(industryOf(opening)) ?? 0) + 1);
+      if (counts.size < 2) return null;
+      const options = [{id: 'all', label: `All industries (${inTab.length})`},
+        ...[...counts.entries()].sort((a, b) => b[1] - a[1])
+          .map(([id, count]) => ({id, label: `${industryLabels[id] ?? 'Unclassified'} (${count})`}))];
+      return <Chips label="Industry" options={options} selected={[industry]} onToggle={setIndustry} />;
+    })()}
     <StateView loading={sourcing.loading} error={sourcing.error} onRetry={sourcing.reload}>
       {sourcing.data && (tab === 'feeds' ? <Feeds feeds={sourcing.data.feeds.filter(f => f.provider !== 'manual')} act={act} busy={busy} />
         : tab === 'add' ? <AddVacancy intakes={sourcing.data.intakes ?? []} act={act} busy={busy} today={today} /> : <>
         {sourcing.data.feeds.length === 0 && <Card><Text style={styles.muted}>Add a published employer career feed to start daily sourcing.</Text></Card>}
-        {sourcing.data.feeds.length > 0 && !sourcing.data.openings.some(o => category(o) === tab) && <Card><Text style={styles.muted}>No openings in this view.</Text></Card>}
-        {sourcing.data.openings.filter(o => category(o) === tab).map(o => <OpeningCard key={o.id} opening={o} act={act}
+        {sourcing.data.feeds.length > 0 && !sourcing.data.openings.some(o => category(o) === tab && (industry === 'all' || industryOf(o) === industry)) && <Card><Text style={styles.muted}>No openings in this view.</Text></Card>}
+        {sourcing.data.openings.filter(o => category(o) === tab && (industry === 'all' || industryOf(o) === industry)).map(o => <OpeningCard key={o.id} opening={o} act={act}
           canPrepare={tab !== 'inactive' && !paused && !busy} />)}
       </>)}
     </StateView>
@@ -122,6 +146,7 @@ function OpeningCard({ opening, act, canPrepare }: {opening: Opening; act: Sourc
     <View><Text style={styles.title}>{opening.title}</Text><Text style={styles.muted}>{opening.company} · {opening.location}</Text></View>
     <Text style={styles.muted}>{opening.posted_on ? `Posted ${opening.posted_on}` : 'Posting date unavailable'} · Checked {timeAgo(opening.last_seen)}</Text>
     <Row><Text style={styles.link} onPress={() => Linking.openURL(opening.source)}>Open original listing</Text>
+      <Pill tone="neutral">{industryLabels[industryOf(opening)] ?? 'Unclassified'}</Pill>
       {opening.closed_at && <Pill>No longer listed</Pill>}{!opening.active && <Pill>Feed paused</Pill>}</Row>
     {opening.provider === 'manual' && !opening.closed_at && <Row><Pill tone="neutral">Added by hand</Pill>
       <PrimaryButton label="Still listed (re-checked today)" variant="ghost" onPress={() => act({action:'reconfirm',id:opening.id},'Re-check recorded.')} />
