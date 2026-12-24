@@ -33,11 +33,11 @@ export function unwrap<T>(result: { data: T; error: { message?: string; code?: s
   return result.data;
 }
 
-export function StateView({ loading, error, onRetry, empty, emptyTitle, emptyText, children }: PropsWithChildren<{
-  loading: boolean; error: string | null; onRetry: () => void; empty?: boolean; emptyTitle?: string; emptyText?: string }>) {
+export function StateView({ loading, error, onRetry, empty, emptyTitle, emptyText, emptyAction, children }: PropsWithChildren<{
+  loading: boolean; error: string | null; onRetry: () => void; empty?: boolean; emptyTitle?: string; emptyText?: string; emptyAction?: { label: string; onPress: () => void } }>) {
   if (loading) return <View style={styles.center} accessibilityRole="progressbar" accessibilityLabel="Loading"><ActivityIndicator size="large" color={colors.teal} /></View>;
   if (error) return <Card style={styles.stateCard}><Ionicons name="cloud-offline-outline" size={26} color={colors.danger} /><Text accessibilityRole="alert" style={styles.stateTitle}>{error}</Text><PrimaryButton label="Try again" icon="refresh" onPress={onRetry} /></Card>;
-  if (empty) return <Card style={styles.stateCard}><Ionicons name="file-tray-outline" size={26} color={colors.inkSoft} /><Text style={styles.stateTitle}>{emptyTitle ?? 'Nothing here yet'}</Text>{emptyText && <Text style={styles.stateText}>{emptyText}</Text>}</Card>;
+  if (empty) return <Card style={styles.stateCard}><Ionicons name="file-tray-outline" size={26} color={colors.inkSoft} /><Text style={styles.stateTitle}>{emptyTitle ?? 'Nothing here yet'}</Text>{emptyText && <Text style={styles.stateText}>{emptyText}</Text>}{emptyAction && <PrimaryButton label={emptyAction.label} icon="refresh" onPress={emptyAction.onPress} />}</Card>;
   return <>{children}</>;
 }
 
