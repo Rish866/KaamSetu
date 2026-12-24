@@ -65,7 +65,7 @@ export default function CandidateJobs() {
     </Card>
     {notice && <Banner tone="error">{notice}</Banner>}
     <SectionHead title={applied.savedOnly ? 'Saved jobs' : 'Jobs for you'} sub={feed.data ? `${feed.data.length} job${feed.data.length === 1 ? '' : 's'} found` : undefined} />
-    <StateView loading={feed.loading} error={feed.error} onRetry={feed.reload} empty={(feed.data ?? []).length === 0} emptyTitle="No jobs match yet" emptyText="Try fewer filters. New verified jobs appear here as soon as they are approved.">
+    <StateView loading={feed.loading} error={feed.error} onRetry={feed.reload} empty={(feed.data ?? []).length === 0} emptyTitle={applied.savedOnly ? 'No saved jobs yet' : 'No jobs match yet'} emptyText={applied.savedOnly ? 'Save a job and it will appear here. Meanwhile, browse all verified jobs.' : 'Try fewer filters, or clear them to see every verified job. New jobs appear here as soon as they are approved.'} emptyAction={{ label: applied.savedOnly ? 'Show all jobs' : 'Clear filters and show all jobs', onPress: () => { setDraft(initial); setApplied(initial); } }}>
       <View style={{ gap: 14 }}>{(feed.data ?? []).map((job) => <JobCard key={job.job_id} job={job} trust={scorecardLine(job.company_id ? trust.data?.[job.company_id] : null)} onSave={() => toggleSave(job)} onOpen={() => router.push({ pathname: '/candidate/job', params: { id: job.job_id } })} />)}</View>
     </StateView>
   </AppShell>;
