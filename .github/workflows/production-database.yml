@@ -49,7 +49,7 @@ jobs:
     # so every run waits for approval. Until then the environment exists without rules.
     environment: production
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check required secrets and confirmation
         env:
@@ -71,7 +71,7 @@ jobs:
           if [ "$ACTION" = "auth-config" ] && { [ "$AUTH_MODE" = apply ] || [ "$AUTH_MODE" = restore ]; } && [ "$CONFIRM" != "AUTH $PROJECT_REF" ]; then echo "::error::auth-config $AUTH_MODE requires confirm = 'AUTH $PROJECT_REF'"; exit 1; fi
           echo "Ref: $GITHUB_REF @ $GITHUB_SHA, action: $ACTION"
 
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.2.0
 
@@ -152,7 +152,7 @@ jobs:
           (cd backup && sha256sum *.gpg | tee SHA256SUMS.txt && wc -c *.gpg)
           echo "BACKUP_STAMP=$stamp" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: backup_upload
         if: inputs.action == 'backup' || inputs.action == 'apply'
         with:
@@ -199,7 +199,7 @@ jobs:
           DB_URL: ${{ steps.conn.outputs.url }}
         run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/production-checks.sql
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: inputs.action == 'apply' || inputs.action == 'checks'
         with:
           node-version: 22
@@ -228,7 +228,7 @@ jobs:
           echo "::add-mask::$k"
           echo "ANON_KEY=$a" >> "$GITHUB_ENV"; echo "SERVICE_KEY=$k" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: inputs.action == 'auth-probe' || inputs.action == 'resume-go-live' || inputs.action == 'operations-video-check'
         with:
           node-version: 22
@@ -338,7 +338,7 @@ jobs:
 
       - name: Keep the previous Auth settings for rollback (non-secret values only)
         if: inputs.action == 'auth-config' && inputs.auth_mode == 'apply' && always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: auth-config-before-${{ github.run_id }}
           path: auth-config-before.json
